@@ -85,23 +85,29 @@ class BackupRulesAndArchitectureTest {
     }
 
     @Test
-    fun designSystemHasZeroImportsFromCoreLocation() {
+    fun designSystemHasZeroImportsFromCoreLocationOrOrientationOrFeatures() {
         val designSystemDir = File(resolveAppDir(), "src/main/java/com/caelivern/caepinax/core/designsystem")
         assertTrue("Expected designsystem directory to exist", designSystemDir.isDirectory)
 
+        val forbiddenPrefixes = listOf(
+            "import com.caelivern.caepinax.core.location",
+            "import com.caelivern.caepinax.core.orientation",
+            "import com.caelivern.caepinax.feature."
+        )
         val violations = mutableListOf<String>()
         designSystemDir.walkTopDown()
             .filter { it.isFile && it.extension == "kt" }
             .forEach { file ->
                 file.readLines().forEachIndexed { index, line ->
-                    if (line.trimStart().startsWith("import com.caelivern.caepinax.core.location")) {
+                    val trimmed = line.trimStart()
+                    if (forbiddenPrefixes.any { trimmed.startsWith(it) }) {
                         violations += "${file.name}:${index + 1}: $line"
                     }
                 }
             }
 
         assertTrue(
-            "core/designsystem must not import from core/location, found:\n${violations.joinToString("\n")}",
+            "core/designsystem must not import from core/location, core/orientation, or feature/*, found:\n${violations.joinToString("\n")}",
             violations.isEmpty()
         )
     }

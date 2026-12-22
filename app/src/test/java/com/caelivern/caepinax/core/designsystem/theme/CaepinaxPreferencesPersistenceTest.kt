@@ -172,4 +172,19 @@ class CaepinaxPreferencesPersistenceTest {
         assertEquals(GpsUpdateProfile.BATTERY_SAVER, saved.gpsUpdateProfile)
         dsScope.cancel()
     }
+
+    @Test
+    fun headingReferencePreferencePersistsAcrossRestart() = runTest {
+        val prefsFile = File(tempFolder.newFolder("ds6"), "caepinax_prefs.preferences_pb")
+        val scope1 = CoroutineScope(Dispatchers.IO + SupervisorJob())
+        val store1 = CaepinaxPreferencesStore(PreferenceDataStoreFactory.create(scope = scope1, produceFile = { prefsFile }))
+        assertEquals(HeadingReferencePreference.MAGNETIC, store1.snapshotFlow.first().headingReference)
+        store1.setHeadingReference(HeadingReferencePreference.TRUE_NORTH)
+        scope1.cancel()
+
+        val scope2 = CoroutineScope(Dispatchers.IO + SupervisorJob())
+        val store2 = CaepinaxPreferencesStore(PreferenceDataStoreFactory.create(scope = scope2, produceFile = { prefsFile }))
+        assertEquals(HeadingReferencePreference.TRUE_NORTH, store2.snapshotFlow.first().headingReference)
+        scope2.cancel()
+    }
 }

@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
@@ -101,20 +102,25 @@ class CaepinaxPreferencesStore(
             accuracyThresholdMeters = (prefs[KEY_ACCURACY_THRESHOLD] ?: 25)
                 .coerceIn(ACCURACY_THRESHOLD_MIN_M, ACCURACY_THRESHOLD_MAX_M),
             liveFreshnessTimeoutSeconds = (prefs[KEY_FRESHNESS_TIMEOUT] ?: 15)
-                .coerceIn(FRESHNESS_TIMEOUT_MIN_S, FRESHNESS_TIMEOUT_MAX_S)
+                .coerceIn(FRESHNESS_TIMEOUT_MIN_S, FRESHNESS_TIMEOUT_MAX_S),
+            headingReference = HeadingReferencePreference.fromStoredName(prefs[KEY_HEADING_REFERENCE])
         )
     }
 
     private suspend fun editDurably(transform: (MutablePreferences) -> Unit) {
-        withContext(NonCancellable) {
-            dataStore.edit { transform(it) }
+        withContext(Dispatchers.IO + NonCancellable) {
+            withTimeout(WRITE_TIMEOUT_MS) {
+                dataStore.edit { transform(it) }
+            }
         }
     }
 
     suspend fun setSurfaceMode(mode: SurfaceMode) {
-        withContext(NonCancellable) {
-            dataStore.edit { it[KEY_SURFACE_MODE] = mode.storedName }
-            onSurfaceModeSynced(mode)
+        withContext(Dispatchers.IO + NonCancellable) {
+            withTimeout(WRITE_TIMEOUT_MS) {
+                dataStore.edit { it[KEY_SURFACE_MODE] = mode.storedName }
+                onSurfaceModeSynced(mode)
+            }
         }
     }
 
@@ -183,6 +189,10 @@ class CaepinaxPreferencesStore(
 
     suspend fun setColdStartBannerDismissed(dismissed: Boolean) {
         editDurably { it[KEY_COLD_START_DISMISSED] = dismissed }
+    }
+
+    suspend fun setHeadingReference(reference: HeadingReferencePreference) {
+        editDurably { it[KEY_HEADING_REFERENCE] = reference.storedName }
     }
 
     suspend fun saveCustomSwatch(name: String, rawHex: String, existingId: String? = null): CustomSwatch {
@@ -271,9 +281,10 @@ class CaepinaxPreferencesStore(
         isImportedFontAvailable: (String) -> Boolean
     ): String {
         val notices = mutableListOf<String>()
-        withContext(NonCancellable) {
-            dataStore.edit { prefs ->
-                val swatches = prefs[KEY_CUSTOM_SWATCHES].orEmpty()
+        withContext(Dispatchers.IO + NonCancellable) {
+            withTimeout(WRITE_TIMEOUT_MS) {
+                dataStore.edit { prefs ->
+                    val swatches = prefs[KEY_CUSTOM_SWATCHES].orEmpty()
                     .mapNotNull { runCatching { CustomSwatch.decode(it) }.getOrNull() }
                     .associateBy { it.id }
                     .toMutableMap()
@@ -324,8 +335,9 @@ class CaepinaxPreferencesStore(
                 prefs[KEY_TAB_ANIM] = preset.tabAnimation.storedName
                 prefs[KEY_MOTION_SPEED] = preset.motionSpeed.storedName
                 prefs[KEY_REDUCE_MOTION] = preset.reduceMotion
+                }
+                onSurfaceModeSynced(preset.surfaceMode)
             }
-            onSurfaceModeSynced(preset.surfaceMode)
         }
         return notices.joinToString(" ").ifBlank { "Preset applied." }
     }
@@ -364,23 +376,26 @@ class CaepinaxPreferencesStore(
     }
 
     suspend fun resetAppearanceDefaults() {
-        withContext(NonCancellable) {
-            dataStore.edit { prefs ->
-                prefs[KEY_SURFACE_MODE] = SurfaceMode.AMOLED_BLACK.storedName
-                prefs[KEY_ACCENT_ID] = BuiltInAccent.HORIZON_BLUE.storedName
-                prefs[KEY_DAYLIGHT_BOOST] = false
-                prefs[KEY_GLASS_TRANSPARENCY] = 0
-                prefs[KEY_FONT_ID] = BuiltInFont.SYSTEM.storedName
-                prefs[KEY_SCREEN_ANIM] = ScreenAnimationChoice.CAEPINAX_FLOW.storedName
-                prefs[KEY_TAB_ANIM] = TabAnimationChoice.DIRECTIONAL_DROP.storedName
-                prefs[KEY_MOTION_SPEED] = MotionSpeedChoice.NORMAL.storedName
-                prefs[KEY_REDUCE_MOTION] = false
+        withContext(Dispatchers.IO + NonCancellable) {
+            withTimeout(WRITE_TIMEOUT_MS) {
+                dataStore.edit { prefs ->
+                    prefs[KEY_SURFACE_MODE] = SurfaceMode.AMOLED_BLACK.storedName
+                    prefs[KEY_ACCENT_ID] = BuiltInAccent.HORIZON_BLUE.storedName
+                    prefs[KEY_DAYLIGHT_BOOST] = false
+                    prefs[KEY_GLASS_TRANSPARENCY] = 0
+                    prefs[KEY_FONT_ID] = BuiltInFont.SYSTEM.storedName
+                    prefs[KEY_SCREEN_ANIM] = ScreenAnimationChoice.CAEPINAX_FLOW.storedName
+                    prefs[KEY_TAB_ANIM] = TabAnimationChoice.DIRECTIONAL_DROP.storedName
+                    prefs[KEY_MOTION_SPEED] = MotionSpeedChoice.NORMAL.storedName
+                    prefs[KEY_REDUCE_MOTION] = false
+                }
+                onSurfaceModeSynced(SurfaceMode.AMOLED_BLACK)
             }
-            onSurfaceModeSynced(SurfaceMode.AMOLED_BLACK)
         }
     }
 
     companion object {
+        private const val WRITE_TIMEOUT_MS = 5_000L
         const val PREFS_DATASTORE_NAME = "caepinax_prefs"
         const val PREFS_DATASTORE_RELATIVE_PATH = "datastore/caepinax_prefs.preferences_pb"
         const val SPLASH_SYNC_PREFS_NAME = "caepinax_splash_sync"
@@ -406,6 +421,7 @@ class CaepinaxPreferencesStore(
         private val KEY_GPS_PROFILE = stringPreferencesKey("gps_update_profile")
         private val KEY_ACCURACY_THRESHOLD = intPreferencesKey("gps_accuracy_threshold_m")
         private val KEY_FRESHNESS_TIMEOUT = intPreferencesKey("gps_freshness_timeout_s")
+        private val KEY_HEADING_REFERENCE = stringPreferencesKey("heading_reference")
 
         @Volatile
         private var instance: CaepinaxPreferencesStore? = null

@@ -7,6 +7,8 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.view.Surface
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -18,8 +20,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontFamily
-import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.caelivern.caepinax.R
@@ -31,6 +33,10 @@ import com.caelivern.caepinax.core.designsystem.typography.FontVault
 import com.caelivern.caepinax.core.location.AndroidGnssLocationController
 import com.caelivern.caepinax.core.location.LocationEvaluationConfig
 import com.caelivern.caepinax.core.location.LocationPermissionState
+import com.caelivern.caepinax.core.orientation.AndroidCompassController
+import com.caelivern.caepinax.core.orientation.DisplayRotation
+import com.caelivern.caepinax.feature.compass.LocalCaepinaxCompass
+import com.caelivern.caepinax.feature.compass.LocalCaepinaxHeadingPreference
 import com.caelivern.caepinax.feature.location.LocalCaepinaxLocation
 import com.caelivern.caepinax.feature.location.LocalCaepinaxLocationActions
 import com.caelivern.caepinax.feature.location.LocalCaepinaxLocationEnvironment
@@ -40,6 +46,7 @@ import java.io.File
 class MainActivity : ComponentActivity() {
 
     private lateinit var locationController: AndroidGnssLocationController
+    private lateinit var compassController: AndroidCompassController
 
     /** In-memory only: true after the OS reports the permission request can no longer be shown. */
     private var permissionRequestBlocked = false
@@ -66,6 +73,8 @@ class MainActivity : ComponentActivity() {
         applySystemBars(initialSurface)
 
         locationController = AndroidGnssLocationController(this)
+        compassController = AndroidCompassController(this)
+        compassController.setDisplayRotation(currentDisplayRotation())
 
         val preferencesStore = CaepinaxPreferencesStore.getInstance(applicationContext)
         val fontVault = FontVault(File(applicationContext.noBackupFilesDir, "typefaces-v1"))
@@ -81,8 +90,18 @@ class MainActivity : ComponentActivity() {
             )
             val locationState by locationController.state.collectAsStateWithLifecycle()
             val locationEnvironment by locationController.environment.collectAsStateWithLifecycle()
+            val compassState by compassController.state.collectAsStateWithLifecycle()
+            val configuration = LocalConfiguration.current
 
             var activeImportedFont by remember { mutableStateOf<FontFamily?>(null) }
+
+            LaunchedEffect(locationState) {
+                compassController.updateLocationReference(locationState)
+            }
+
+            LaunchedEffect(configuration.orientation) {
+                compassController.setDisplayRotation(currentDisplayRotation())
+            }
 
             LaunchedEffect(snapshot.gpsUpdateProfile, snapshot.accuracyThresholdMeters, snapshot.liveFreshnessTimeoutSeconds) {
                 locationController.configure(
@@ -116,7 +135,9 @@ class MainActivity : ComponentActivity() {
             CompositionLocalProvider(
                 LocalCaepinaxLocation provides locationState,
                 LocalCaepinaxLocationEnvironment provides locationEnvironment,
-                LocalCaepinaxLocationActions provides locationActions
+                LocalCaepinaxLocationActions provides locationActions,
+                LocalCaepinaxCompass provides compassState,
+                LocalCaepinaxHeadingPreference provides snapshot.headingReference
             ) {
                 CaepinaxTheme(
                     snapshot = snapshot,
@@ -128,6 +149,12 @@ class MainActivity : ComponentActivity() {
                         preferencesStore = preferencesStore,
                         onImportedFontActivated = { _, family ->
                             activeImportedFont = family
+                        },
+                        onActiveTabChanged = { tab ->
+                            compassController.setConsumerActive(
+                                active = tab == CaepinaxTab.MAP || tab == CaepinaxTab.COMPASS,
+                                highRate = tab == CaepinaxTab.COMPASS
+                            )
                         }
                     )
                 }
@@ -138,18 +165,32 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         locationController.start()
+        compassController.setDisplayRotation(currentDisplayRotation())
+        compassController.setForegroundActive(true)
     }
 
     override fun onResume() {
         super.onResume()
         // Detects permission revocation / location-services toggles made in Android Settings.
         locationController.refreshEnvironment(canAskAgain = !permissionRequestBlocked)
+        compassController.setDisplayRotation(currentDisplayRotation())
     }
 
     override fun onStop() {
-        // Foreground-only: all listeners are unregistered when the UI is no longer visible.
+        // Foreground-only: all location and compass listeners are unregistered when UI is not visible.
+        compassController.setForegroundActive(false)
         locationController.stop()
         super.onStop()
+    }
+
+    private fun currentDisplayRotation(): DisplayRotation {
+        val surfaceRot = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            display?.rotation ?: Surface.ROTATION_0
+        } else {
+            @Suppress("DEPRECATION")
+            (getSystemService(WINDOW_SERVICE) as? WindowManager)?.defaultDisplay?.rotation ?: Surface.ROTATION_0
+        }
+        return AndroidCompassController.mapSurfaceRotation(surfaceRot)
     }
 
     private fun requestLocationPermission() {

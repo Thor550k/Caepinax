@@ -12,28 +12,28 @@
 
     <style name="Theme.Caepinax.Starting" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">@color/caepinax_black</item>
-        <item name="windowSplashScreenAnimatedIcon">@drawable/caepinax_splash_icon</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/caepinax_splash_emblem_dark</item>
         <item name="windowSplashScreenAnimationDuration">240</item>
         <item name="postSplashScreenTheme">@style/Theme.Caepinax</item>
     </style>
 
     <style name="Theme.Caepinax.Starting.Black" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">@color/caepinax_black</item>
-        <item name="windowSplashScreenAnimatedIcon">@drawable/caepinax_splash_icon</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/caepinax_splash_emblem_dark</item>
         <item name="windowSplashScreenAnimationDuration">240</item>
         <item name="postSplashScreenTheme">@style/Theme.Caepinax</item>
     </style>
 
     <style name="Theme.Caepinax.Starting.Smoky" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">@color/caepinax_smoky</item>
-        <item name="windowSplashScreenAnimatedIcon">@drawable/caepinax_splash_icon</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/caepinax_splash_emblem_dark</item>
         <item name="windowSplashScreenAnimationDuration">240</item>
         <item name="postSplashScreenTheme">@style/Theme.Caepinax</item>
     </style>
 
     <style name="Theme.Caepinax.Starting.Light" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">@color/caepinax_light</item>
-        <item name="windowSplashScreenAnimatedIcon">@drawable/caepinax_splash_icon</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/caepinax_splash_emblem_light</item>
         <item name="windowSplashScreenAnimationDuration">240</item>
         <item name="postSplashScreenTheme">@style/Theme.Caepinax</item>
     </style>

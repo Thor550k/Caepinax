@@ -13,7 +13,11 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
@@ -153,6 +157,9 @@ fun LocationSettingsScreen(
         }
 
         item {
+            var sliderAccuracy by remember(snapshot.accuracyThresholdMeters) {
+                mutableFloatStateOf(snapshot.accuracyThresholdMeters.toFloat())
+            }
             CaepinaxPanel {
                 Text(
                     text = "Accuracy Warning Threshold",
@@ -161,14 +168,18 @@ fun LocationSettingsScreen(
                     color = tokens.primaryInk
                 )
                 Text(
-                    text = "Fixes less accurate than ${snapshot.accuracyThresholdMeters} m are shown as Weak GPS, never as Live.",
+                    text = "Fixes less accurate than ${sliderAccuracy.toInt()} m are shown as Weak GPS, never as Live.",
                     fontSize = 13.sp,
                     color = tokens.secondaryInk,
                     modifier = Modifier.testTag("accuracy_threshold_text")
                 )
                 Slider(
-                    value = snapshot.accuracyThresholdMeters.toFloat(),
-                    onValueChange = { scope.launch { preferencesStore.setAccuracyThresholdMeters(it.toInt()) } },
+                    value = sliderAccuracy,
+                    onValueChange = { sliderAccuracy = it },
+                    onValueChangeFinished = {
+                        val commit = sliderAccuracy.toInt()
+                        scope.launch { preferencesStore.setAccuracyThresholdMeters(commit) }
+                    },
                     valueRange = ACCURACY_THRESHOLD_MIN_M.toFloat()..ACCURACY_THRESHOLD_MAX_M.toFloat(),
                     modifier = Modifier
                         .heightIn(min = 48.dp)
@@ -183,6 +194,9 @@ fun LocationSettingsScreen(
         }
 
         item {
+            var sliderFreshness by remember(snapshot.liveFreshnessTimeoutSeconds) {
+                mutableFloatStateOf(snapshot.liveFreshnessTimeoutSeconds.toFloat())
+            }
             CaepinaxPanel {
                 Text(
                     text = "Live Freshness Timeout",
@@ -191,14 +205,18 @@ fun LocationSettingsScreen(
                     color = tokens.primaryInk
                 )
                 Text(
-                    text = "A position older than ${snapshot.liveFreshnessTimeoutSeconds} s is shown as Stale, measured with the device's monotonic clock.",
+                    text = "A position older than ${sliderFreshness.toInt()} s is shown as Stale, measured with the device's monotonic clock.",
                     fontSize = 13.sp,
                     color = tokens.secondaryInk,
                     modifier = Modifier.testTag("freshness_timeout_text")
                 )
                 Slider(
-                    value = snapshot.liveFreshnessTimeoutSeconds.toFloat(),
-                    onValueChange = { scope.launch { preferencesStore.setLiveFreshnessTimeoutSeconds(it.toInt()) } },
+                    value = sliderFreshness,
+                    onValueChange = { sliderFreshness = it },
+                    onValueChangeFinished = {
+                        val commit = sliderFreshness.toInt()
+                        scope.launch { preferencesStore.setLiveFreshnessTimeoutSeconds(commit) }
+                    },
                     valueRange = FRESHNESS_TIMEOUT_MIN_S.toFloat()..FRESHNESS_TIMEOUT_MAX_S.toFloat(),
                     modifier = Modifier
                         .heightIn(min = 48.dp)

@@ -39,6 +39,9 @@ import androidx.compose.ui.unit.sp
 import com.caelivern.caepinax.core.designsystem.components.CaepinaxOptionButton
 import com.caelivern.caepinax.core.location.LocationPresentation
 import com.caelivern.caepinax.core.location.LocationState
+import com.caelivern.caepinax.feature.compass.LocalCaepinaxCompass
+import com.caelivern.caepinax.feature.compass.LocalCaepinaxHeadingPreference
+import com.caelivern.caepinax.feature.compass.MapHeadingHudPill
 import com.caelivern.caepinax.feature.location.GpsStatusPill
 import com.caelivern.caepinax.feature.location.GpsTelemetryDialog
 import com.caelivern.caepinax.feature.location.LocalCaepinaxLocation
@@ -167,31 +170,13 @@ fun MapPhase1Screen(
                     modifier = Modifier.testTag("map_gps_status_pill")
                 )
 
-                // Compact Map Rotation / Heading Pill (retained in Immersive Mode)
-                SafeFontScope {
-                    Column(
-                        modifier = Modifier
-                            .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-                            .caepinaxMapHudSurface(shape = CaepinaxSurfaceDefaults.HudShape)
-                            .clickable(role = Role.Button, onClick = onOpenCompass)
-                            .padding(horizontal = 12.dp, vertical = 6.dp)
-                            .testTag("map_heading_pill"),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        Text(
-                            text = "N ▲",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = tokens.accentText
-                        )
-                        Text(
-                            text = "---°",
-                            style = tabularTelemetryStyle(fontSizeSp = 12f, fontWeight = FontWeight.Bold),
-                            color = tokens.primaryInk
-                        )
-                    }
-                }
+                // Compact Map Heading Pill (retained in both Standard and Immersive Modes)
+                MapHeadingHudPill(
+                    compassState = LocalCaepinaxCompass.current,
+                    preference = LocalCaepinaxHeadingPreference.current,
+                    onClick = onOpenCompass,
+                    modifier = Modifier.testTag("map_heading_pill")
+                )
             }
 
             // Calm, non-blocking First-Launch Cold-Start Readiness Card (hidden in Immersive Mode)

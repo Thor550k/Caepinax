@@ -39,6 +39,7 @@ import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -69,7 +70,7 @@ import com.caelivern.caepinax.core.designsystem.theme.LocalCaepinaxMotion
 import com.caelivern.caepinax.core.designsystem.theme.LocalCaepinaxTheme
 import com.caelivern.caepinax.core.designsystem.theme.SafeFontScope
 import com.caelivern.caepinax.core.designsystem.theme.TabAnimationChoice
-import com.caelivern.caepinax.feature.compass.CompassPhase1Screen
+import com.caelivern.caepinax.feature.compass.CompassScreen
 import com.caelivern.caepinax.feature.map.MapPhase1Screen
 import com.caelivern.caepinax.feature.offline.OfflinePhase1Screen
 import com.caelivern.caepinax.feature.settings.SettingsScreen
@@ -91,10 +92,15 @@ fun CaepinaxAppShell(
     snapshot: CaepinaxPreferencesSnapshot,
     preferencesStore: CaepinaxPreferencesStore,
     onImportedFontActivated: (String, FontFamily?) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onActiveTabChanged: (CaepinaxTab) -> Unit = {}
 ) {
     var selectedTabName by rememberSaveable { mutableStateOf(CaepinaxTab.MAP.name) }
     val selectedTab = runCatching { CaepinaxTab.valueOf(selectedTabName) }.getOrDefault(CaepinaxTab.MAP)
+
+    LaunchedEffect(selectedTab) {
+        onActiveTabChanged(selectedTab)
+    }
 
     var immersiveMapMode by rememberSaveable { mutableStateOf(false) }
 
@@ -285,7 +291,8 @@ private fun CaepinaxTabContent(
                         bottomContentPaddingDp = bottomContentPaddingDp
                     )
 
-                    CaepinaxTab.COMPASS -> CompassPhase1Screen(
+                    CaepinaxTab.COMPASS -> CompassScreen(
+                        preferencesStore = preferencesStore,
                         bottomContentPaddingDp = bottomContentPaddingDp
                     )
 

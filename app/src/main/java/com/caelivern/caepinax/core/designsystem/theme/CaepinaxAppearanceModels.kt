@@ -160,6 +160,28 @@ enum class GpsUpdateProfile(
     }
 }
 
+enum class HeadingReferencePreference(
+    val storedName: String,
+    val displayName: String,
+    val description: String
+) {
+    MAGNETIC(
+        storedName = "MAGNETIC",
+        displayName = "Magnetic North",
+        description = "Display heading relative to Magnetic North (standalone, no GPS needed)"
+    ),
+    TRUE_NORTH(
+        storedName = "TRUE_NORTH",
+        displayName = "True North (when position known)",
+        description = "Apply offline geomagnetic declination when a position exists; falls back to Magnetic North otherwise"
+    );
+
+    companion object {
+        fun fromStoredName(name: String?): HeadingReferencePreference =
+            entries.firstOrNull { it.storedName == name } ?: MAGNETIC
+    }
+}
+
 data class CustomSwatch(
     val id: String,
     val name: String,
@@ -264,5 +286,6 @@ data class CaepinaxPreferencesSnapshot(
     val corruptedStorageRecovered: Boolean = false,
     val gpsUpdateProfile: GpsUpdateProfile = GpsUpdateProfile.BALANCED,
     val accuracyThresholdMeters: Int = 25,
-    val liveFreshnessTimeoutSeconds: Int = 15
+    val liveFreshnessTimeoutSeconds: Int = 15,
+    val headingReference: HeadingReferencePreference = HeadingReferencePreference.MAGNETIC
 )

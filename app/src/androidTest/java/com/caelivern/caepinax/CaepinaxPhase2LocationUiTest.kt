@@ -288,6 +288,8 @@ class CaepinaxPhase2LocationUiTest {
     fun compassTabShowsGpsReferenceWithoutClaimingHeading() {
         setShell(degraded)
         composeRule.onNodeWithTag("nav_tab_compass").performClick()
+        composeRule.onNodeWithTag("compass_screen")
+            .performScrollToNode(hasTestTag("compass_gps_reference"))
         composeRule.onNodeWithTag("compass_gps_reference").assertIsDisplayed()
         composeRule.onNodeWithText("Weak · 37.86510° N, 119.53833° W").assertIsDisplayed()
     }

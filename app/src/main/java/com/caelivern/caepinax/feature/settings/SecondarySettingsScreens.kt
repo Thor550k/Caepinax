@@ -1,20 +1,39 @@
 package com.caelivern.caepinax.feature.settings
 
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.caelivern.caepinax.BuildConfig
+import com.caelivern.caepinax.R
 import com.caelivern.caepinax.core.designsystem.components.CaepinaxPanel
 import com.caelivern.caepinax.core.designsystem.components.CaepinaxRadioCard
 import com.caelivern.caepinax.core.designsystem.components.CaepinaxSectionLabel
@@ -224,17 +243,45 @@ fun AboutCaepinaxSettingsScreen(
 
         item {
             CaepinaxPanel(active = true) {
-                Text(
-                    text = "Caepinax",
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = tokens.accentHeading
-                )
-                Text(
-                    text = "Version ${BuildConfig.VERSION_NAME} · Application ID: ${BuildConfig.APPLICATION_ID}",
-                    fontSize = 13.sp,
-                    color = tokens.secondaryInk
-                )
+                val brandBitmap = ImageBitmap.imageResource(id = R.drawable.caepinax_brand_emblem)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .size(64.dp)
+                            .clip(CircleShape)
+                            .background(if (tokens.isLight) Color.Transparent else Color(0xFFEAF4FC))
+                            .border(
+                                width = 1.dp,
+                                color = tokens.accentGraphic.copy(alpha = if (tokens.isLight) 0.35f else 0.55f),
+                                shape = CircleShape
+                            )
+                            .padding(6.dp)
+                            .testTag("about_brand_emblem"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Image(
+                            bitmap = brandBitmap,
+                            contentDescription = "Caepinax official emblem",
+                            contentScale = ContentScale.Fit,
+                            filterQuality = FilterQuality.None,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(14.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = "Caepinax",
+                            fontSize = 22.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = tokens.accentHeading
+                        )
+                        Text(
+                            text = "Version ${BuildConfig.VERSION_NAME} · ${BuildConfig.APPLICATION_ID}",
+                            fontSize = 13.sp,
+                            color = tokens.secondaryInk
+                        )
+                    }
+                }
                 Text(
                     text = "Offline-first Android mapping, navigation, and wilderness exploration application by Caelivern.",
                     fontSize = 14.sp,
