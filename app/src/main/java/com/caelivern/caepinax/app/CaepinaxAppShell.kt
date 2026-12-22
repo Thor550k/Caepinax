@@ -242,72 +242,70 @@ private fun CaepinaxTabContent(
     val enterDuration = (duration * 14 / 15).coerceAtLeast(1)
     val exitDuration = (duration * 4 / 5).coerceAtLeast(1)
 
-    key(tabAnimation, duration) {
-        AnimatedContent(
-            targetState = selectedTab,
-            modifier = Modifier.fillMaxSize(),
-            transitionSpec = {
-                val forward = targetState.ordinal > initialState.ordinal
-                val transform = when (tabAnimation) {
-                    TabAnimationChoice.CAEPINAX_FLOW -> {
-                        fadeIn(tween(enterDuration, delayMillis = (duration / 6).coerceAtLeast(1)))
-                            .togetherWith(fadeOut(tween((duration * 2 / 5).coerceAtLeast(1))))
-                    }
-
-                    TabAnimationChoice.CROSSFADE -> {
-                        fadeIn(tween(enterDuration)).togetherWith(fadeOut(tween(exitDuration)))
-                    }
-
-                    TabAnimationChoice.DIRECTIONAL_DROP -> {
-                        val dir = if (forward) 1 else -1
-                        (slideInHorizontally(tween(enterDuration)) { dir * (it / 6) } + fadeIn(tween(enterDuration)))
-                            .togetherWith(
-                                slideOutHorizontally(tween(exitDuration)) { -dir * (it / 6) } + fadeOut(tween(exitDuration))
-                            )
-                    }
-
-                    TabAnimationChoice.NONE -> {
-                        EnterTransition.None.togetherWith(ExitTransition.None)
-                    }
+    AnimatedContent(
+        targetState = selectedTab,
+        modifier = Modifier.fillMaxSize(),
+        transitionSpec = {
+            val forward = targetState.ordinal > initialState.ordinal
+            val transform = when (tabAnimation) {
+                TabAnimationChoice.CAEPINAX_FLOW -> {
+                    fadeIn(tween(enterDuration, delayMillis = (duration / 6).coerceAtLeast(1)))
+                        .togetherWith(fadeOut(tween((duration * 2 / 5).coerceAtLeast(1))))
                 }
-                transform.using(SizeTransform(clip = true))
-            },
-            label = "CaepinaxTabTransition"
-        ) { tab ->
-            stateHolder.SaveableStateProvider(tab.name) {
-                when (tab) {
-                    CaepinaxTab.MAP -> MapPhase1Screen(
-                        immersiveMode = immersiveMapMode,
-                        onImmersiveModeChange = onImmersiveModeChange,
-                        coldStartDismissed = snapshot.coldStartBannerDismissed,
-                        preferencesStore = preferencesStore,
-                        onOpenOffline = { onNavigateTab(CaepinaxTab.OFFLINE) },
-                        onOpenCompass = { onNavigateTab(CaepinaxTab.COMPASS) },
-                        onOpenSettings = { onNavigateTab(CaepinaxTab.SETTINGS) },
-                        bottomBarClearanceDp = mapBottomBarClearanceDp
-                    )
 
-                    CaepinaxTab.WAYPOINTS -> WaypointsPhase1Screen(
-                        bottomContentPaddingDp = bottomContentPaddingDp
-                    )
+                TabAnimationChoice.CROSSFADE -> {
+                    fadeIn(tween(enterDuration)).togetherWith(fadeOut(tween(exitDuration)))
+                }
 
-                    CaepinaxTab.COMPASS -> CompassScreen(
-                        preferencesStore = preferencesStore,
-                        bottomContentPaddingDp = bottomContentPaddingDp
-                    )
-
-                    CaepinaxTab.OFFLINE -> OfflinePhase1Screen(
-                        bottomContentPaddingDp = bottomContentPaddingDp
-                    )
-
-                    CaepinaxTab.SETTINGS -> SafeFontScope {
-                        SettingsScreen(
-                            snapshot = snapshot,
-                            preferencesStore = preferencesStore,
-                            onImportedFontActivated = onImportedFontActivated,
-                            bottomContentPaddingDp = bottomContentPaddingDp
+                TabAnimationChoice.DIRECTIONAL_DROP -> {
+                    val dir = if (forward) 1 else -1
+                    (slideInHorizontally(tween(enterDuration)) { dir * (it / 6) } + fadeIn(tween(enterDuration)))
+                        .togetherWith(
+                            slideOutHorizontally(tween(exitDuration)) { -dir * (it / 6) } + fadeOut(tween(exitDuration))
                         )
-                    }
+                }
+
+                TabAnimationChoice.NONE -> {
+                    EnterTransition.None.togetherWith(ExitTransition.None)
+                }
+            }
+            transform.using(SizeTransform(clip = true))
+        },
+        label = "CaepinaxTabTransition"
+    ) { tab ->
+        stateHolder.SaveableStateProvider(tab.name) {
+            when (tab) {
+                CaepinaxTab.MAP -> MapPhase1Screen(
+                    immersiveMode = immersiveMapMode,
+                    onImmersiveModeChange = onImmersiveModeChange,
+                    coldStartDismissed = snapshot.coldStartBannerDismissed,
+                    preferencesStore = preferencesStore,
+                    onOpenOffline = { onNavigateTab(CaepinaxTab.OFFLINE) },
+                    onOpenCompass = { onNavigateTab(CaepinaxTab.COMPASS) },
+                    onOpenSettings = { onNavigateTab(CaepinaxTab.SETTINGS) },
+                    bottomBarClearanceDp = mapBottomBarClearanceDp
+                )
+
+                CaepinaxTab.WAYPOINTS -> WaypointsPhase1Screen(
+                    bottomContentPaddingDp = bottomContentPaddingDp
+                )
+
+                CaepinaxTab.COMPASS -> CompassScreen(
+                    preferencesStore = preferencesStore,
+                    bottomContentPaddingDp = bottomContentPaddingDp
+                )
+
+                CaepinaxTab.OFFLINE -> OfflinePhase1Screen(
+                    bottomContentPaddingDp = bottomContentPaddingDp
+                )
+
+                CaepinaxTab.SETTINGS -> SafeFontScope {
+                    SettingsScreen(
+                        snapshot = snapshot,
+                        preferencesStore = preferencesStore,
+                        onImportedFontActivated = onImportedFontActivated,
+                        bottomContentPaddingDp = bottomContentPaddingDp
+                    )
                 }
             }
         }

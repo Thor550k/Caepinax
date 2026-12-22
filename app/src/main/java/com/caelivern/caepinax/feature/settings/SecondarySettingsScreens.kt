@@ -79,7 +79,7 @@ fun UnitsAndCoordinatesSettingsScreen(
         }
 
         item { CaepinaxSectionLabel("Distance & Elevation Units") }
-        items(UnitSystem.entries, key = { it.storedName }) { unit ->
+        items(UnitSystem.entries, key = { "unit_${it.storedName}" }) { unit ->
             CaepinaxRadioCard(
                 title = unit.displayName,
                 description = unit.summary,
@@ -90,7 +90,7 @@ fun UnitsAndCoordinatesSettingsScreen(
         }
 
         item { CaepinaxSectionLabel("Coordinate Format (v1)") }
-        items(CoordinateFormat.entries, key = { it.storedName }) { format ->
+        items(CoordinateFormat.entries, key = { "coord_${it.storedName}" }) { format ->
             CaepinaxRadioCard(
                 title = "${format.displayName} (${format.code})",
                 description = format.example,

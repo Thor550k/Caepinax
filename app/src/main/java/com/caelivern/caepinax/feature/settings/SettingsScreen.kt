@@ -88,92 +88,90 @@ fun SettingsScreen(
     val enterDuration = (duration * 14 / 15).coerceAtLeast(1)
     val exitDuration = (duration * 4 / 5).coerceAtLeast(1)
 
-    key(anim, duration) {
-        AnimatedContent(
-            targetState = currentPage,
-            modifier = modifier
-                .fillMaxSize()
-                .testTag("settings_screen"),
-            transitionSpec = {
-                val forward = initialState == SettingsPage.MAIN && targetState != SettingsPage.MAIN
-                val enterDir = if (forward) 1 else -1
-                val exitDir = -enterDir
-                val transform = when (anim) {
-                    ScreenAnimationChoice.CAEPINAX_FLOW -> {
-                        (slideInHorizontally(tween(enterDuration)) { enterDir * (it / 8) } + fadeIn(tween(enterDuration)))
-                            .togetherWith(
-                                slideOutHorizontally(tween(exitDuration)) { exitDir * (it / 12) } + fadeOut(tween(exitDuration))
-                            )
-                    }
-
-                    ScreenAnimationChoice.FADE -> {
-                        fadeIn(tween(enterDuration)).togetherWith(fadeOut(tween(exitDuration)))
-                    }
-
-                    ScreenAnimationChoice.SLIDE -> {
-                        slideInHorizontally(tween(enterDuration)) { enterDir * it }
-                            .togetherWith(slideOutHorizontally(tween(exitDuration)) { exitDir * it })
-                    }
-
-                    ScreenAnimationChoice.NONE -> {
-                        EnterTransition.None.togetherWith(ExitTransition.None)
-                    }
+    AnimatedContent(
+        targetState = currentPage,
+        modifier = modifier
+            .fillMaxSize()
+            .testTag("settings_screen"),
+        transitionSpec = {
+            val forward = initialState == SettingsPage.MAIN && targetState != SettingsPage.MAIN
+            val enterDir = if (forward) 1 else -1
+            val exitDir = -enterDir
+            val transform = when (anim) {
+                ScreenAnimationChoice.CAEPINAX_FLOW -> {
+                    (slideInHorizontally(tween(enterDuration)) { enterDir * (it / 8) } + fadeIn(tween(enterDuration)))
+                        .togetherWith(
+                            slideOutHorizontally(tween(exitDuration)) { exitDir * (it / 12) } + fadeOut(tween(exitDuration))
+                        )
                 }
-                transform.using(SizeTransform(clip = true))
-            },
-            label = "CaepinaxSettingsNavigation"
-        ) { page ->
-            when (page) {
-                SettingsPage.MAIN -> SettingsHubPage(
-                    snapshot = snapshot,
-                    bottomContentPaddingDp = bottomContentPaddingDp,
-                    onCategoryClick = { currentPageId = it.id }
-                )
 
-                SettingsPage.APPEARANCE -> AppearanceSettingsScreen(
-                    snapshot = snapshot,
-                    preferencesStore = preferencesStore,
-                    bottomContentPaddingDp = bottomContentPaddingDp,
-                    onBack = { currentPageId = SettingsPage.MAIN.id }
-                )
+                ScreenAnimationChoice.FADE -> {
+                    fadeIn(tween(enterDuration)).togetherWith(fadeOut(tween(exitDuration)))
+                }
 
-                SettingsPage.TYPOGRAPHY -> TypographySettingsScreen(
-                    snapshot = snapshot,
-                    preferencesStore = preferencesStore,
-                    onImportedFontActivated = onImportedFontActivated,
-                    bottomContentPaddingDp = bottomContentPaddingDp,
-                    onBack = { currentPageId = SettingsPage.MAIN.id }
-                )
+                ScreenAnimationChoice.SLIDE -> {
+                    slideInHorizontally(tween(enterDuration)) { enterDir * it }
+                        .togetherWith(slideOutHorizontally(tween(exitDuration)) { exitDir * it })
+                }
 
-                SettingsPage.UNITS -> UnitsAndCoordinatesSettingsScreen(
-                    snapshot = snapshot,
-                    preferencesStore = preferencesStore,
-                    bottomContentPaddingDp = bottomContentPaddingDp,
-                    onBack = { currentPageId = SettingsPage.MAIN.id }
-                )
-
-                SettingsPage.LOCATION -> LocationSettingsScreen(
-                    snapshot = snapshot,
-                    preferencesStore = preferencesStore,
-                    bottomContentPaddingDp = bottomContentPaddingDp,
-                    onBack = { currentPageId = SettingsPage.MAIN.id }
-                )
-
-                SettingsPage.OFFLINE_STORAGE -> OfflineStorageSettingsScreen(
-                    bottomContentPaddingDp = bottomContentPaddingDp,
-                    onBack = { currentPageId = SettingsPage.MAIN.id }
-                )
-
-                SettingsPage.PRIVACY -> PrivacySettingsScreen(
-                    bottomContentPaddingDp = bottomContentPaddingDp,
-                    onBack = { currentPageId = SettingsPage.MAIN.id }
-                )
-
-                SettingsPage.ABOUT -> AboutCaepinaxSettingsScreen(
-                    bottomContentPaddingDp = bottomContentPaddingDp,
-                    onBack = { currentPageId = SettingsPage.MAIN.id }
-                )
+                ScreenAnimationChoice.NONE -> {
+                    EnterTransition.None.togetherWith(ExitTransition.None)
+                }
             }
+            transform.using(SizeTransform(clip = true))
+        },
+        label = "CaepinaxSettingsNavigation"
+    ) { page ->
+        when (page) {
+            SettingsPage.MAIN -> SettingsHubPage(
+                snapshot = snapshot,
+                bottomContentPaddingDp = bottomContentPaddingDp,
+                onCategoryClick = { currentPageId = it.id }
+            )
+
+            SettingsPage.APPEARANCE -> AppearanceSettingsScreen(
+                snapshot = snapshot,
+                preferencesStore = preferencesStore,
+                bottomContentPaddingDp = bottomContentPaddingDp,
+                onBack = { currentPageId = SettingsPage.MAIN.id }
+            )
+
+            SettingsPage.TYPOGRAPHY -> TypographySettingsScreen(
+                snapshot = snapshot,
+                preferencesStore = preferencesStore,
+                onImportedFontActivated = onImportedFontActivated,
+                bottomContentPaddingDp = bottomContentPaddingDp,
+                onBack = { currentPageId = SettingsPage.MAIN.id }
+            )
+
+            SettingsPage.UNITS -> UnitsAndCoordinatesSettingsScreen(
+                snapshot = snapshot,
+                preferencesStore = preferencesStore,
+                bottomContentPaddingDp = bottomContentPaddingDp,
+                onBack = { currentPageId = SettingsPage.MAIN.id }
+            )
+
+            SettingsPage.LOCATION -> LocationSettingsScreen(
+                snapshot = snapshot,
+                preferencesStore = preferencesStore,
+                bottomContentPaddingDp = bottomContentPaddingDp,
+                onBack = { currentPageId = SettingsPage.MAIN.id }
+            )
+
+            SettingsPage.OFFLINE_STORAGE -> OfflineStorageSettingsScreen(
+                bottomContentPaddingDp = bottomContentPaddingDp,
+                onBack = { currentPageId = SettingsPage.MAIN.id }
+            )
+
+            SettingsPage.PRIVACY -> PrivacySettingsScreen(
+                bottomContentPaddingDp = bottomContentPaddingDp,
+                onBack = { currentPageId = SettingsPage.MAIN.id }
+            )
+
+            SettingsPage.ABOUT -> AboutCaepinaxSettingsScreen(
+                bottomContentPaddingDp = bottomContentPaddingDp,
+                onBack = { currentPageId = SettingsPage.MAIN.id }
+            )
         }
     }
 }

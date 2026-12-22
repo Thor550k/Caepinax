@@ -48,4 +48,26 @@ class CaepinaxMotionAndDefaultsTest {
         val decoded = AppearancePreset.decode(preset.encode())
         assertEquals(preset, decoded)
     }
+
+    @Test
+    fun namespacedMotionLazyColumnKeysAreUniqueDespiteOverlappingEnumNames() {
+        val rawScreenNames = ScreenAnimationChoice.entries.map { it.storedName }.toSet()
+        val rawTabNames = TabAnimationChoice.entries.map { it.storedName }.toSet()
+        // Confirms the underlying hazard that caused the pre-fix duplicate LazyColumn key crash.
+        org.junit.Assert.assertTrue(
+            "Expected overlapping raw storedName values between screen and tab animation enums",
+            rawScreenNames.intersect(rawTabNames).containsAll(setOf("CAEPINAX_FLOW", "NONE"))
+        )
+
+        val namespacedKeys = buildList {
+            ScreenAnimationChoice.entries.forEach { add("screen_${it.storedName}") }
+            TabAnimationChoice.entries.forEach { add("tab_${it.storedName}") }
+            MotionSpeedChoice.entries.forEach { add("speed_${it.storedName}") }
+        }
+        assertEquals(
+            "All namespaced MotionSettingsPage LazyColumn keys must be unique",
+            namespacedKeys.size,
+            namespacedKeys.toSet().size
+        )
+    }
 }

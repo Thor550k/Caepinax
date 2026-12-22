@@ -372,7 +372,7 @@ private fun AccentColorPage(
 
         item { CaepinaxSectionLabel("Built-In Accents") }
 
-        items(BuiltInAccent.entries, key = { it.storedName }) { preset ->
+        items(BuiltInAccent.entries, key = { "builtin_${it.storedName}" }) { preset ->
             CaepinaxRadioCard(
                 title = preset.displayName,
                 description = preset.description,
@@ -441,7 +441,7 @@ private fun AccentColorPage(
             }
         }
 
-        items(snapshot.customSwatches.values.toList(), key = { it.id }) { swatch ->
+        items(snapshot.customSwatches.values.toList(), key = { "custom_${it.id}" }) { swatch ->
             CaepinaxPanel(active = snapshot.accentId == swatch.id) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -502,37 +502,41 @@ private fun MotionSettingsPage(
                 title = "Reduce Motion",
                 description = "Replaces slide transitions with brief crossfades and snappy timing",
                 checked = snapshot.reduceMotion,
-                onCheckedChange = { scope.launch { preferencesStore.setReduceMotion(it) } }
+                onCheckedChange = { scope.launch { preferencesStore.setReduceMotion(it) } },
+                modifier = Modifier.testTag("motion_reduce_toggle")
             )
         }
 
         item { CaepinaxSectionLabel("Screen Transitions") }
-        items(ScreenAnimationChoice.entries, key = { it.storedName }) { choice ->
+        items(ScreenAnimationChoice.entries, key = { "screen_${it.storedName}" }) { choice ->
             CaepinaxRadioCard(
                 title = choice.displayName,
                 description = "Used when opening Settings sub-pages",
                 selected = snapshot.screenAnimation == choice,
-                onClick = { scope.launch { preferencesStore.setScreenAnimation(choice) } }
+                onClick = { scope.launch { preferencesStore.setScreenAnimation(choice) } },
+                modifier = Modifier.testTag("motion_screen_${choice.storedName.lowercase()}")
             )
         }
 
         item { CaepinaxSectionLabel("Tab Transitions") }
-        items(TabAnimationChoice.entries, key = { it.storedName }) { choice ->
+        items(TabAnimationChoice.entries, key = { "tab_${it.storedName}" }) { choice ->
             CaepinaxRadioCard(
                 title = choice.displayName,
                 description = "Used when switching primary navigation destinations",
                 selected = snapshot.tabAnimation == choice,
-                onClick = { scope.launch { preferencesStore.setTabAnimation(choice) } }
+                onClick = { scope.launch { preferencesStore.setTabAnimation(choice) } },
+                modifier = Modifier.testTag("motion_tab_${choice.storedName.lowercase()}")
             )
         }
 
         item { CaepinaxSectionLabel("Motion Speed") }
-        items(MotionSpeedChoice.entries, key = { it.storedName }) { choice ->
+        items(MotionSpeedChoice.entries, key = { "speed_${it.storedName}" }) { choice ->
             CaepinaxRadioCard(
                 title = choice.displayName,
                 description = "${choice.durationMillis} ms base duration",
                 selected = snapshot.motionSpeed == choice,
-                onClick = { scope.launch { preferencesStore.setMotionSpeed(choice) } }
+                onClick = { scope.launch { preferencesStore.setMotionSpeed(choice) } },
+                modifier = Modifier.testTag("motion_speed_${choice.storedName.lowercase()}")
             )
         }
     }
