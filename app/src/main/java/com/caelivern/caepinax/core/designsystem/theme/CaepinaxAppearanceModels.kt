@@ -1,0 +1,243 @@
+package com.caelivern.caepinax.core.designsystem.theme
+
+import androidx.compose.ui.graphics.Color
+import org.json.JSONObject
+
+const val CUSTOM_ACCENT_PREFIX = "custom1-"
+const val PRESET_KEY_PREFIX = "preset1-"
+const val MAX_CUSTOM_SWATCHES = 32
+const val MAX_APPEARANCE_PRESETS = 24
+const val MAX_GLASS_TRANSPARENCY = 30
+
+enum class SurfaceMode(
+    val storedName: String,
+    val displayName: String,
+    val description: String,
+    val isLight: Boolean
+) {
+    AMOLED_BLACK(
+        storedName = "AMOLED_BLACK",
+        displayName = "AMOLED Black",
+        description = "True black canvas with frosted dark glass and subtle accent rims",
+        isLight = false
+    ),
+    SMOKY_SLATE(
+        storedName = "SMOKY_SLATE",
+        displayName = "Smoky Slate Glass",
+        description = "Neutral charcoal backdrop with elevated smoky-gray panels",
+        isLight = false
+    ),
+    HIGH_CONTRAST_LIGHT(
+        storedName = "HIGH_CONTRAST_LIGHT",
+        displayName = "High-Contrast Light",
+        description = "Matte daylight-readable surface for bright outdoor conditions",
+        isLight = true
+    );
+
+    companion object {
+        fun fromStoredName(name: String?): SurfaceMode =
+            entries.firstOrNull { it.storedName == name } ?: AMOLED_BLACK
+    }
+}
+
+enum class BuiltInAccent(
+    val storedName: String,
+    val displayName: String,
+    val description: String,
+    val color: Color
+) {
+    HORIZON_BLUE(
+        storedName = "HORIZON_BLUE",
+        displayName = "Horizon Blue",
+        description = "Caepinax default — crisp cartographic blue tuned for outdoor contrast",
+        color = CaepinaxColors.HorizonBlue
+    ),
+    SKYSHELL_ICE(
+        storedName = "SKYSHELL_ICE",
+        displayName = "SkyShell Ice",
+        description = "Bright cool blue inspired by SkyShell",
+        color = CaepinaxColors.SkyShellIce
+    ),
+    GLACIER_DEEP(
+        storedName = "GLACIER_DEEP",
+        displayName = "Glacier Deep",
+        description = "Deep alpine blue for calm, low-glare reading",
+        color = CaepinaxColors.GlacierDeep
+    ),
+    ALPINE_PINE(
+        storedName = "ALPINE_PINE",
+        displayName = "Alpine Pine",
+        description = "Woodland green suited to trail and topo layers",
+        color = CaepinaxColors.AlpinePine
+    ),
+    TRAIL_AMBER(
+        storedName = "TRAIL_AMBER",
+        displayName = "Trail Amber",
+        description = "High-visibility expedition instrumentation gold",
+        color = CaepinaxColors.TrailAmber
+    ),
+    NIGHT_VISION_RED(
+        storedName = "NIGHT_VISION_RED",
+        displayName = "Night-Vision Red",
+        description = "Low-glare backcountry red for dark-adapted eyes",
+        color = CaepinaxColors.NightVisionRed
+    );
+
+    companion object {
+        fun fromStoredName(name: String?): BuiltInAccent =
+            entries.firstOrNull { it.storedName == name } ?: HORIZON_BLUE
+    }
+}
+
+enum class BuiltInFont(
+    val storedName: String,
+    val displayName: String,
+    val description: String
+) {
+    SYSTEM("SYSTEM", "System Default", "Android system sans-serif typeface"),
+    INTER("INTER", "Inter Variable", "Clean geometric sans-serif with crisp numerals"),
+    MONOSPACE("MONOSPACE", "Monospace", "Fixed-width instrument typography"),
+    SERIF("SERIF", "Serif", "Editorial serif lettering for calm readability");
+
+    companion object {
+        fun fromStoredName(name: String?): BuiltInFont =
+            entries.firstOrNull { it.storedName == name } ?: SYSTEM
+    }
+}
+
+enum class UnitSystem(
+    val storedName: String,
+    val displayName: String,
+    val summary: String
+) {
+    METRIC("METRIC", "Metric", "Kilometers, meters, km/h"),
+    IMPERIAL("IMPERIAL", "Imperial", "Miles, feet, mph");
+
+    companion object {
+        fun fromStoredName(name: String?): UnitSystem =
+            entries.firstOrNull { it.storedName == name } ?: METRIC
+    }
+}
+
+/**
+ * v1 coordinate formats (DD, DMS, DDM). Extensible registry hook reserved for future UTM/MGRS.
+ */
+enum class CoordinateFormat(
+    val storedName: String,
+    val code: String,
+    val displayName: String,
+    val example: String
+) {
+    DD("DD", "DD", "Decimal Degrees", "37.86510° N, 119.53833° W"),
+    DMS("DMS", "DMS", "Degrees, Minutes, Seconds", "37°51'54.4\" N, 119°32'18.0\" W"),
+    DDM("DDM", "DDM", "Degrees, Decimal Minutes", "37°51.906' N, 119°32.300' W");
+
+    companion object {
+        fun fromStoredName(name: String?): CoordinateFormat =
+            entries.firstOrNull { it.storedName == name } ?: DD
+    }
+}
+
+data class CustomSwatch(
+    val id: String,
+    val name: String,
+    val hex: String
+) {
+    init {
+        require(id.startsWith(CUSTOM_ACCENT_PREFIX))
+        require(name.isNotBlank() && name.length <= 40)
+        require(normalizeHex(hex) == hex)
+    }
+
+    fun encode(): String = JSONObject()
+        .put("id", id)
+        .put("name", name)
+        .put("hex", hex)
+        .toString()
+
+    companion object {
+        fun decode(raw: String): CustomSwatch = with(JSONObject(raw)) {
+            CustomSwatch(
+                id = getString("id"),
+                name = getString("name").trim().take(40),
+                hex = requireNotNull(normalizeHex(getString("hex")))
+            )
+        }
+    }
+}
+
+data class AppearancePreset(
+    val id: String,
+    val name: String,
+    val accentId: String = BuiltInAccent.HORIZON_BLUE.storedName,
+    val customHex: String = "",
+    val surfaceMode: SurfaceMode = SurfaceMode.AMOLED_BLACK,
+    val daylightContrastBoost: Boolean = false,
+    val glassTransparency: Int = 0,
+    val fontId: String = BuiltInFont.SYSTEM.storedName,
+    val screenAnimation: ScreenAnimationChoice = ScreenAnimationChoice.CAEPINAX_FLOW,
+    val tabAnimation: TabAnimationChoice = TabAnimationChoice.DIRECTIONAL_DROP,
+    val motionSpeed: MotionSpeedChoice = MotionSpeedChoice.NORMAL,
+    val reduceMotion: Boolean = false
+) {
+    init {
+        require(name.isNotBlank() && name.length <= 40)
+        require(glassTransparency in 0..MAX_GLASS_TRANSPARENCY)
+        require(!accentId.startsWith(CUSTOM_ACCENT_PREFIX) || normalizeHex(customHex) == customHex)
+    }
+
+    fun encode(): String = JSONObject()
+        .put("version", 1)
+        .put("id", id)
+        .put("name", name)
+        .put("accentId", accentId)
+        .put("customHex", customHex)
+        .put("surfaceMode", surfaceMode.storedName)
+        .put("daylightContrastBoost", daylightContrastBoost)
+        .put("glassTransparency", glassTransparency)
+        .put("fontId", fontId)
+        .put("screenAnimation", screenAnimation.storedName)
+        .put("tabAnimation", tabAnimation.storedName)
+        .put("motionSpeed", motionSpeed.storedName)
+        .put("reduceMotion", reduceMotion)
+        .toString()
+
+    companion object {
+        fun decode(raw: String): AppearancePreset = with(JSONObject(raw)) {
+            require(getInt("version") == 1)
+            AppearancePreset(
+                id = getString("id"),
+                name = getString("name"),
+                accentId = getString("accentId"),
+                customHex = optString("customHex", ""),
+                surfaceMode = SurfaceMode.fromStoredName(optString("surfaceMode")),
+                daylightContrastBoost = optBoolean("daylightContrastBoost", false),
+                glassTransparency = optInt("glassTransparency", 0).coerceIn(0, MAX_GLASS_TRANSPARENCY),
+                fontId = optString("fontId", BuiltInFont.SYSTEM.storedName),
+                screenAnimation = ScreenAnimationChoice.fromStoredName(optString("screenAnimation")),
+                tabAnimation = TabAnimationChoice.fromStoredName(optString("tabAnimation")),
+                motionSpeed = MotionSpeedChoice.fromStoredName(optString("motionSpeed")),
+                reduceMotion = optBoolean("reduceMotion", false)
+            )
+        }
+    }
+}
+
+data class CaepinaxPreferencesSnapshot(
+    val surfaceMode: SurfaceMode = SurfaceMode.AMOLED_BLACK,
+    val accentId: String = BuiltInAccent.HORIZON_BLUE.storedName,
+    val daylightContrastBoost: Boolean = false,
+    val glassTransparency: Int = 0,
+    val fontId: String = BuiltInFont.SYSTEM.storedName,
+    val screenAnimation: ScreenAnimationChoice = ScreenAnimationChoice.CAEPINAX_FLOW,
+    val tabAnimation: TabAnimationChoice = TabAnimationChoice.DIRECTIONAL_DROP,
+    val motionSpeed: MotionSpeedChoice = MotionSpeedChoice.NORMAL,
+    val reduceMotion: Boolean = false,
+    val unitSystem: UnitSystem = UnitSystem.METRIC,
+    val coordinateFormat: CoordinateFormat = CoordinateFormat.DD,
+    val customSwatches: Map<String, CustomSwatch> = emptyMap(),
+    val presets: Map<String, AppearancePreset> = emptyMap(),
+    val importedFontNames: Map<String, String> = emptyMap(),
+    val coldStartBannerDismissed: Boolean = false,
+    val corruptedStorageRecovered: Boolean = false
+)

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="caepinax_black">#FF000000</color>
+    <color name="caepinax_smoky">#FF15181D</color>
+    <color name="caepinax_light">#FFF4F7FA</color>
+    <color name="caepinax_horizon_blue">#FF4FB8FF</color>
+</resources>

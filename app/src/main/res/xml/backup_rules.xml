@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Auto Backup rules for API 26-30.
+    Exclude offline map packages, staging transfers, regional caches, and device-local
+    imported font assets from automatic cloud backup.
+    Note: Files stored under Context.noBackupFilesDir are also excluded by Android OS.
+-->
+<full-backup-content>
+    <exclude domain="file" path="regions" />
+    <exclude domain="file" path="staging" />
+    <exclude domain="file" path="tile_cache" />
+    <exclude domain="file" path="typefaces-v1" />
+    <exclude domain="file" path="datastore/caepinax_local_presets.preferences_pb" />
+    <exclude domain="cache" path="." />
+</full-backup-content>

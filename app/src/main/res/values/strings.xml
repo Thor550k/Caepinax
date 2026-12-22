@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Caepinax</string>
+    <string name="developer_name">Caelivern</string>
+    <string name="app_tagline">Offline-first mapping and wilderness navigation</string>
+</resources>

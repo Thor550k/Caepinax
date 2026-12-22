@@ -1,0 +1,412 @@
+package com.caelivern.caepinax.app
+
+import android.content.res.Configuration
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.caelivern.caepinax.core.designsystem.icons.CartoGlyph
+import com.caelivern.caepinax.core.designsystem.icons.CartoSymbol
+import com.caelivern.caepinax.core.designsystem.surface.caepinaxCanvas
+import com.caelivern.caepinax.core.designsystem.surface.caepinaxMapHudSurface
+import com.caelivern.caepinax.core.designsystem.surface.caepinaxSurface
+import com.caelivern.caepinax.core.designsystem.theme.CaepinaxPreferencesSnapshot
+import com.caelivern.caepinax.core.designsystem.theme.CaepinaxPreferencesStore
+import com.caelivern.caepinax.core.designsystem.theme.LocalCaepinaxFont
+import com.caelivern.caepinax.core.designsystem.theme.LocalCaepinaxMotion
+import com.caelivern.caepinax.core.designsystem.theme.LocalCaepinaxTheme
+import com.caelivern.caepinax.core.designsystem.theme.SafeFontScope
+import com.caelivern.caepinax.core.designsystem.theme.TabAnimationChoice
+import com.caelivern.caepinax.feature.compass.CompassPhase1Screen
+import com.caelivern.caepinax.feature.map.MapPhase1Screen
+import com.caelivern.caepinax.feature.offline.OfflinePhase1Screen
+import com.caelivern.caepinax.feature.settings.SettingsScreen
+import com.caelivern.caepinax.feature.waypoints.WaypointsPhase1Screen
+
+enum class CaepinaxTab(
+    val label: String,
+    val symbol: CartoSymbol
+) {
+    MAP("Map", CartoSymbol.Map),
+    WAYPOINTS("Waypoints", CartoSymbol.Waypoints),
+    COMPASS("Compass", CartoSymbol.Compass),
+    OFFLINE("Offline", CartoSymbol.Offline),
+    SETTINGS("Settings", CartoSymbol.Settings)
+}
+
+@Composable
+fun CaepinaxAppShell(
+    snapshot: CaepinaxPreferencesSnapshot,
+    preferencesStore: CaepinaxPreferencesStore,
+    onImportedFontActivated: (String, FontFamily?) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var selectedTabName by rememberSaveable { mutableStateOf(CaepinaxTab.MAP.name) }
+    val selectedTab = runCatching { CaepinaxTab.valueOf(selectedTabName) }.getOrDefault(CaepinaxTab.MAP)
+
+    var immersiveMapMode by rememberSaveable { mutableStateOf(false) }
+
+    val stateHolder = rememberSaveableStateHolder()
+    val configuration = LocalConfiguration.current
+    val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+
+    // Back priority: Exit Immersive Map Mode -> Return to Map -> Exit App
+    BackHandler(enabled = immersiveMapMode && selectedTab == CaepinaxTab.MAP) {
+        immersiveMapMode = false
+    }
+    BackHandler(enabled = selectedTab != CaepinaxTab.MAP) {
+        selectedTabName = CaepinaxTab.MAP.name
+    }
+
+    val navVisible = !(selectedTab == CaepinaxTab.MAP && immersiveMapMode)
+
+    if (isLandscape) {
+        Row(
+            modifier = modifier
+                .fillMaxSize()
+                .caepinaxCanvas()
+                .testTag("landscape_shell")
+        ) {
+            AnimatedVisibility(
+                visible = navVisible,
+                enter = slideInHorizontally { -it } + fadeIn(),
+                exit = slideOutHorizontally { -it } + fadeOut()
+            ) {
+                CaepinaxNavigationRail(
+                    selectedTab = selectedTab,
+                    onTabSelected = { tab ->
+                        if (tab != CaepinaxTab.MAP) immersiveMapMode = false
+                        selectedTabName = tab.name
+                    }
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxSize()
+            ) {
+                CaepinaxTabContent(
+                    selectedTab = selectedTab,
+                    immersiveMapMode = immersiveMapMode,
+                    onImmersiveModeChange = { immersiveMapMode = it },
+                    onNavigateTab = { tab ->
+                        if (tab != CaepinaxTab.MAP) immersiveMapMode = false
+                        selectedTabName = tab.name
+                    },
+                    snapshot = snapshot,
+                    preferencesStore = preferencesStore,
+                    onImportedFontActivated = onImportedFontActivated,
+                    stateHolder = stateHolder,
+                    bottomContentPaddingDp = 16
+                )
+            }
+        }
+    } else {
+        Box(
+            modifier = modifier
+                .fillMaxSize()
+                .caepinaxCanvas()
+                .testTag("portrait_shell")
+        ) {
+            CaepinaxTabContent(
+                selectedTab = selectedTab,
+                immersiveMapMode = immersiveMapMode,
+                onImmersiveModeChange = { immersiveMapMode = it },
+                onNavigateTab = { tab ->
+                    if (tab != CaepinaxTab.MAP) immersiveMapMode = false
+                    selectedTabName = tab.name
+                },
+                snapshot = snapshot,
+                preferencesStore = preferencesStore,
+                onImportedFontActivated = onImportedFontActivated,
+                stateHolder = stateHolder,
+                bottomContentPaddingDp = if (selectedTab == CaepinaxTab.MAP) 0 else 104
+            )
+
+            AnimatedVisibility(
+                visible = navVisible,
+                modifier = Modifier.align(Alignment.BottomCenter),
+                enter = slideInVertically { it } + fadeIn(),
+                exit = slideOutVertically { it } + fadeOut()
+            ) {
+                CaepinaxNavigationBar(
+                    selectedTab = selectedTab,
+                    overMap = selectedTab == CaepinaxTab.MAP,
+                    onTabSelected = { tab ->
+                        if (tab != CaepinaxTab.MAP) immersiveMapMode = false
+                        selectedTabName = tab.name
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CaepinaxTabContent(
+    selectedTab: CaepinaxTab,
+    immersiveMapMode: Boolean,
+    onImmersiveModeChange: (Boolean) -> Unit,
+    onNavigateTab: (CaepinaxTab) -> Unit,
+    snapshot: CaepinaxPreferencesSnapshot,
+    preferencesStore: CaepinaxPreferencesStore,
+    onImportedFontActivated: (String, FontFamily?) -> Unit,
+    stateHolder: androidx.compose.runtime.saveable.SaveableStateHolder,
+    bottomContentPaddingDp: Int
+) {
+    val motion = LocalCaepinaxMotion.current
+    val tabAnimation = motion.effectiveTabAnimation
+    val duration = motion.durationMillis
+    val enterDuration = (duration * 14 / 15).coerceAtLeast(1)
+    val exitDuration = (duration * 4 / 5).coerceAtLeast(1)
+
+    key(tabAnimation, duration) {
+        AnimatedContent(
+            targetState = selectedTab,
+            modifier = Modifier.fillMaxSize(),
+            transitionSpec = {
+                val forward = targetState.ordinal > initialState.ordinal
+                val transform = when (tabAnimation) {
+                    TabAnimationChoice.CAEPINAX_FLOW -> {
+                        fadeIn(tween(enterDuration, delayMillis = (duration / 6).coerceAtLeast(1)))
+                            .togetherWith(fadeOut(tween((duration * 2 / 5).coerceAtLeast(1))))
+                    }
+
+                    TabAnimationChoice.CROSSFADE -> {
+                        fadeIn(tween(enterDuration)).togetherWith(fadeOut(tween(exitDuration)))
+                    }
+
+                    TabAnimationChoice.DIRECTIONAL_DROP -> {
+                        val dir = if (forward) 1 else -1
+                        (slideInHorizontally(tween(enterDuration)) { dir * (it / 6) } + fadeIn(tween(enterDuration)))
+                            .togetherWith(
+                                slideOutHorizontally(tween(exitDuration)) { -dir * (it / 6) } + fadeOut(tween(exitDuration))
+                            )
+                    }
+
+                    TabAnimationChoice.NONE -> {
+                        EnterTransition.None.togetherWith(ExitTransition.None)
+                    }
+                }
+                transform.using(SizeTransform(clip = true))
+            },
+            label = "CaepinaxTabTransition"
+        ) { tab ->
+            stateHolder.SaveableStateProvider(tab.name) {
+                when (tab) {
+                    CaepinaxTab.MAP -> MapPhase1Screen(
+                        immersiveMode = immersiveMapMode,
+                        onImmersiveModeChange = onImmersiveModeChange,
+                        coldStartDismissed = snapshot.coldStartBannerDismissed,
+                        preferencesStore = preferencesStore,
+                        onOpenOffline = { onNavigateTab(CaepinaxTab.OFFLINE) },
+                        onOpenCompass = { onNavigateTab(CaepinaxTab.COMPASS) },
+                        onOpenSettings = { onNavigateTab(CaepinaxTab.SETTINGS) },
+                        bottomBarClearanceDp = if (bottomContentPaddingDp == 0) 94 else 16
+                    )
+
+                    CaepinaxTab.WAYPOINTS -> WaypointsPhase1Screen(
+                        bottomContentPaddingDp = bottomContentPaddingDp
+                    )
+
+                    CaepinaxTab.COMPASS -> CompassPhase1Screen(
+                        bottomContentPaddingDp = bottomContentPaddingDp
+                    )
+
+                    CaepinaxTab.OFFLINE -> OfflinePhase1Screen(
+                        bottomContentPaddingDp = bottomContentPaddingDp
+                    )
+
+                    CaepinaxTab.SETTINGS -> SafeFontScope {
+                        SettingsScreen(
+                            snapshot = snapshot,
+                            preferencesStore = preferencesStore,
+                            onImportedFontActivated = onImportedFontActivated,
+                            bottomContentPaddingDp = bottomContentPaddingDp
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun CaepinaxNavigationBar(
+    selectedTab: CaepinaxTab,
+    overMap: Boolean,
+    onTabSelected: (CaepinaxTab) -> Unit
+) {
+    val density = LocalDensity.current
+    SafeFontScope {
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(start = 10.dp, end = 10.dp, bottom = 6.dp)
+                .then(if (overMap) Modifier.caepinaxMapHudSurface() else Modifier.caepinaxSurface())
+                .testTag("caepinax_nav_bar")
+        ) {
+            val split = maxWidth < 310.dp || maxWidth < 315.dp * density.fontScale
+            Column {
+                CaepinaxTab.entries.chunked(if (split) 3 else 5).forEach { row ->
+                    NavigationBar(
+                        containerColor = Color.Transparent,
+                        tonalElevation = 0.dp,
+                        windowInsets = WindowInsets(0),
+                        modifier = if (split) Modifier.height(62.dp) else Modifier
+                    ) {
+                        row.forEach { tab ->
+                            CaepinaxNavBarItem(
+                                tab = tab,
+                                selected = tab == selectedTab,
+                                onClick = { onTabSelected(tab) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RowScope.CaepinaxNavBarItem(
+    tab: CaepinaxTab,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    val tokens = LocalCaepinaxTheme.current
+    NavigationBarItem(
+        selected = selected,
+        onClick = onClick,
+        modifier = Modifier.testTag("nav_tab_${tab.name.lowercase()}"),
+        icon = {
+            CartoGlyph(
+                symbol = tab.symbol,
+                tint = if (selected) tokens.accentGraphic else tokens.secondaryInk,
+                size = 22.dp,
+                describe = false
+            )
+        },
+        label = {
+            NavItemLabel(text = tab.label, selected = selected)
+        },
+        colors = NavigationBarItemDefaults.colors(
+            indicatorColor = tokens.accentGraphic.copy(alpha = if (tokens.isLight) 0.14f else 0.18f)
+        )
+    )
+}
+
+@Composable
+fun CaepinaxNavigationRail(
+    selectedTab: CaepinaxTab,
+    onTabSelected: (CaepinaxTab) -> Unit
+) {
+    val tokens = LocalCaepinaxTheme.current
+    SafeFontScope {
+        NavigationRail(
+            modifier = Modifier
+                .fillMaxHeight()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(start = 6.dp, top = 10.dp, bottom = 10.dp)
+                .caepinaxSurface()
+                .testTag("caepinax_nav_rail"),
+            containerColor = Color.Transparent
+        ) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                CaepinaxTab.entries.forEach { tab ->
+                    val selected = tab == selectedTab
+                    NavigationRailItem(
+                        selected = selected,
+                        onClick = { onTabSelected(tab) },
+                        modifier = Modifier.testTag("nav_rail_${tab.name.lowercase()}"),
+                        icon = {
+                            CartoGlyph(
+                                symbol = tab.symbol,
+                                tint = if (selected) tokens.accentGraphic else tokens.secondaryInk,
+                                size = 22.dp,
+                                describe = false
+                            )
+                        },
+                        label = {
+                            NavItemLabel(text = tab.label, selected = selected)
+                        },
+                        colors = NavigationRailItemDefaults.colors(
+                            indicatorColor = tokens.accentGraphic.copy(alpha = if (tokens.isLight) 0.14f else 0.18f)
+                        )
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NavItemLabel(
+    text: String,
+    selected: Boolean
+) {
+    val tokens = LocalCaepinaxTheme.current
+    val isImported = LocalCaepinaxFont.current.isImportedFontActive
+    Text(
+        text = text,
+        fontFamily = if (isImported) FontFamily.Default else null,
+        autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = 11.sp),
+        maxLines = 1,
+        color = if (selected) tokens.accentText else tokens.secondaryInk
+    )
+}
