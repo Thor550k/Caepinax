@@ -5,20 +5,28 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -29,7 +37,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.caelivern.caepinax.core.designsystem.components.CaepinaxOptionButton
-import com.caelivern.caepinax.core.designsystem.components.CaepinaxStatusPill
+import com.caelivern.caepinax.core.location.LocationPresentation
+import com.caelivern.caepinax.core.location.LocationState
+import com.caelivern.caepinax.feature.location.GpsStatusPill
+import com.caelivern.caepinax.feature.location.GpsTelemetryDialog
+import com.caelivern.caepinax.feature.location.LocalCaepinaxLocation
+import com.caelivern.caepinax.feature.location.LocalCaepinaxLocationActions
+import com.caelivern.caepinax.feature.location.statusToneColor
 import com.caelivern.caepinax.core.designsystem.icons.CartoGlyph
 import com.caelivern.caepinax.core.designsystem.icons.CartoSymbol
 import com.caelivern.caepinax.core.designsystem.surface.CaepinaxSurfaceDefaults
@@ -54,6 +68,7 @@ import kotlinx.coroutines.launch
  * Production MapLibre Native rendering and offline PMTiles integration are deferred
  * to Phase 5a (isolated prototype) and Phase 5b.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MapPhase1Screen(
     immersiveMode: Boolean,
@@ -70,6 +85,21 @@ fun MapPhase1Screen(
     val unitSystem = LocalCaepinaxUnits.current
     val coordFormat = LocalCaepinaxCoordFormat.current
     val scope = rememberCoroutineScope()
+    val locationState = LocalCaepinaxLocation.current
+    val locationActions = LocalCaepinaxLocationActions.current
+    var showGpsDetail by rememberSaveable { mutableStateOf(false) }
+    val locationTone = LocationPresentation.status(locationState, unitSystem).tone
+    val locateTint = statusToneColor(locationTone, tokens)
+    val telemetryView = LocationPresentation.telemetry(locationState, unitSystem, coordFormat)
+
+    if (showGpsDetail) {
+        GpsTelemetryDialog(
+            state = locationState,
+            units = unitSystem,
+            format = coordFormat,
+            onDismiss = { showGpsDetail = false }
+        )
+    }
 
     Box(
         modifier = modifier
@@ -129,10 +159,11 @@ fun MapPhase1Screen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                CaepinaxStatusPill(
-                    label = "GPS Inactive · Offline Ready",
-                    dotColor = tokens.telemetryWarning,
+                GpsStatusPill(
+                    state = locationState,
+                    units = unitSystem,
                     useMapHudSurface = true,
+                    onClick = { showGpsDetail = true },
                     modifier = Modifier.testTag("map_gps_status_pill")
                 )
 
@@ -140,11 +171,13 @@ fun MapPhase1Screen(
                 SafeFontScope {
                     Column(
                         modifier = Modifier
+                            .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                             .caepinaxMapHudSurface(shape = CaepinaxSurfaceDefaults.HudShape)
                             .clickable(role = Role.Button, onClick = onOpenCompass)
                             .padding(horizontal = 12.dp, vertical = 6.dp)
                             .testTag("map_heading_pill"),
-                        horizontalAlignment = Alignment.CenterHorizontally
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
                     ) {
                         Text(
                             text = "N ▲",
@@ -178,14 +211,21 @@ fun MapPhase1Screen(
                         color = tokens.accentHeading
                     )
                     Text(
-                        text = "No account, internet connection, or location permission is required to explore Caepinax. Map rendering (MapLibre Native) and GNSS telemetry arrive in Phases 2–5.",
+                        text = "No account, internet connection, or location permission is required to use Caepinax. GPS works offline using your device's own GNSS receiver and is only used while the app is open. Map rendering arrives in a later phase.",
                         fontSize = 13.sp,
                         lineHeight = 18.sp,
                         color = tokens.secondaryInk
                     )
-                    Row(
+                    FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
+                        if (locationState is LocationState.PermissionDenied) {
+                            CaepinaxOptionButton(
+                                text = "Enable GPS",
+                                onClick = locationActions.requestPermission,
+                                modifier = Modifier.testTag("cold_start_enable_gps")
+                            )
+                        }
                         CaepinaxOptionButton(text = "Offline Maps", onClick = onOpenOffline)
                         CaepinaxOptionButton(text = "Appearance", onClick = onOpenSettings)
                         CaepinaxOptionButton(
@@ -243,12 +283,13 @@ fun MapPhase1Screen(
                     modifier = Modifier
                         .size(52.dp)
                         .caepinaxMapHudSurface(shape = CaepinaxSurfaceDefaults.HudShape)
-                        .clickable(role = Role.Button) { /* Bound to LocationStateMachine in Phase 2/5b */ },
+                        .clickable(role = Role.Button) { showGpsDetail = true }
+                        .testTag("map_locate_button"),
                     contentAlignment = Alignment.Center
                 ) {
                     CartoGlyph(
                         symbol = CartoSymbol.Locate,
-                        tint = tokens.telemetryWarning,
+                        tint = locateTint,
                         size = 24.dp,
                         describe = true
                     )
@@ -272,9 +313,11 @@ fun MapPhase1Screen(
                         color = tokens.accentText
                     )
                     Text(
-                        text = "${coordFormat.code}: ${coordFormat.example}",
+                        text = telemetryView.coordinate?.let { "${telemetryView.qualifier ?: ""} · $it" }
+                            ?: "No position fix",
                         style = tabularTelemetryStyle(fontSizeSp = 11f),
-                        color = tokens.secondaryInk
+                        color = tokens.secondaryInk,
+                        modifier = Modifier.testTag("map_coordinate_readout")
                     )
                 }
             }
@@ -287,12 +330,13 @@ fun MapPhase1Screen(
                     .padding(end = 12.dp, bottom = 74.dp)
                     .size(48.dp)
                     .caepinaxMapHudSurface(shape = CaepinaxSurfaceDefaults.HudShape)
-                    .clickable(role = Role.Button) { /* Phase 2/5b */ },
+                    .clickable(role = Role.Button) { showGpsDetail = true }
+                    .testTag("map_locate_button_immersive"),
                 contentAlignment = Alignment.Center
             ) {
                 CartoGlyph(
                     symbol = CartoSymbol.Locate,
-                    tint = tokens.telemetryWarning,
+                    tint = locateTint,
                     size = 22.dp,
                     describe = true
                 )
@@ -304,6 +348,7 @@ fun MapPhase1Screen(
                         .align(Alignment.BottomCenter)
                         .navigationBarsPadding()
                         .padding(bottom = 14.dp)
+                        .heightIn(min = 48.dp)
                         .caepinaxMapHudSurface(shape = CaepinaxSurfaceDefaults.PillShape, active = true)
                         .clickable(role = Role.Button) { onImmersiveModeChange(false) }
                         .padding(horizontal = 18.dp, vertical = 12.dp)

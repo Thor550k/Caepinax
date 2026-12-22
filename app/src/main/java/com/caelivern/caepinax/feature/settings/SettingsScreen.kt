@@ -153,6 +153,8 @@ fun SettingsScreen(
                 )
 
                 SettingsPage.LOCATION -> LocationSettingsScreen(
+                    snapshot = snapshot,
+                    preferencesStore = preferencesStore,
                     bottomContentPaddingDp = bottomContentPaddingDp,
                     onBack = { currentPageId = SettingsPage.MAIN.id }
                 )

@@ -1,8 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
     Data extraction rules for API 31+.
-    Explicitly exclude downloaded map regions, staged atomic updates, regional caches,
-    and device-local font/preset stores from cloud backup and device transfer.
+    Cloud backup: strictly excludes all offline map assets, caches, imported font assets,
+    and device-local preference/splash stores (zero-cloud posture).
+    Device transfer: excludes non-portable map packs, caches, imported font binaries,
+    and font-coupled local preferences so dangling font references are never transferred.
+    Future Phase 4 personal waypoints will be evaluated separately with SAF export support.
 -->
 <data-extraction-rules>
     <cloud-backup>
@@ -10,7 +13,8 @@
         <exclude domain="file" path="staging" />
         <exclude domain="file" path="tile_cache" />
         <exclude domain="file" path="typefaces-v1" />
-        <exclude domain="file" path="datastore/caepinax_local_presets.preferences_pb" />
+        <exclude domain="file" path="datastore/caepinax_prefs.preferences_pb" />
+        <exclude domain="sharedpref" path="caepinax_splash_sync.xml" />
         <exclude domain="cache" path="." />
     </cloud-backup>
     <device-transfer>
@@ -18,6 +22,8 @@
         <exclude domain="file" path="staging" />
         <exclude domain="file" path="tile_cache" />
         <exclude domain="file" path="typefaces-v1" />
+        <exclude domain="file" path="datastore/caepinax_prefs.preferences_pb" />
+        <exclude domain="sharedpref" path="caepinax_splash_sync.xml" />
         <exclude domain="cache" path="." />
     </device-transfer>
 </data-extraction-rules>

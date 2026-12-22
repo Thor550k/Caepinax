@@ -42,16 +42,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.caelivern.caepinax.core.designsystem.icons.CartoGlyph
@@ -133,6 +136,7 @@ fun CaepinaxAppShell(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxSize()
+                    .then(if (selectedTab != CaepinaxTab.MAP) Modifier.navigationBarsPadding() else Modifier)
             ) {
                 CaepinaxTabContent(
                     selectedTab = selectedTab,
@@ -146,35 +150,54 @@ fun CaepinaxAppShell(
                     preferencesStore = preferencesStore,
                     onImportedFontActivated = onImportedFontActivated,
                     stateHolder = stateHolder,
-                    bottomContentPaddingDp = 16
+                    bottomContentPaddingDp = 16,
+                    mapBottomBarClearanceDp = 16
                 )
             }
         }
     } else {
+        val density = LocalDensity.current
+        var navBarTotalHeightDp by remember { mutableStateOf(104.dp) }
+        var navBarChromeHeightDp by remember { mutableStateOf(94.dp) }
+        val nonMapBottomInset = if (selectedTab != CaepinaxTab.MAP && navVisible) navBarTotalHeightDp else 0.dp
+
         Box(
             modifier = modifier
                 .fillMaxSize()
                 .caepinaxCanvas()
                 .testTag("portrait_shell")
         ) {
-            CaepinaxTabContent(
-                selectedTab = selectedTab,
-                immersiveMapMode = immersiveMapMode,
-                onImmersiveModeChange = { immersiveMapMode = it },
-                onNavigateTab = { tab ->
-                    if (tab != CaepinaxTab.MAP) immersiveMapMode = false
-                    selectedTabName = tab.name
-                },
-                snapshot = snapshot,
-                preferencesStore = preferencesStore,
-                onImportedFontActivated = onImportedFontActivated,
-                stateHolder = stateHolder,
-                bottomContentPaddingDp = if (selectedTab == CaepinaxTab.MAP) 0 else 104
-            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(bottom = nonMapBottomInset)
+            ) {
+                CaepinaxTabContent(
+                    selectedTab = selectedTab,
+                    immersiveMapMode = immersiveMapMode,
+                    onImmersiveModeChange = { immersiveMapMode = it },
+                    onNavigateTab = { tab ->
+                        if (tab != CaepinaxTab.MAP) immersiveMapMode = false
+                        selectedTabName = tab.name
+                    },
+                    snapshot = snapshot,
+                    preferencesStore = preferencesStore,
+                    onImportedFontActivated = onImportedFontActivated,
+                    stateHolder = stateHolder,
+                    bottomContentPaddingDp = if (selectedTab == CaepinaxTab.MAP) 0 else 8,
+                    mapBottomBarClearanceDp = navBarChromeHeightDp.value.toInt().coerceAtLeast(86)
+                )
+            }
 
             AnimatedVisibility(
                 visible = navVisible,
-                modifier = Modifier.align(Alignment.BottomCenter),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .onSizeChanged { size ->
+                        if (size.height > 0) {
+                            navBarTotalHeightDp = with(density) { size.height.toDp() }
+                        }
+                    },
                 enter = slideInVertically { it } + fadeIn(),
                 exit = slideOutVertically { it } + fadeOut()
             ) {
@@ -184,6 +207,9 @@ fun CaepinaxAppShell(
                     onTabSelected = { tab ->
                         if (tab != CaepinaxTab.MAP) immersiveMapMode = false
                         selectedTabName = tab.name
+                    },
+                    onBarChromeHeightChanged = { measured ->
+                        navBarChromeHeightDp = measured
                     }
                 )
             }
@@ -201,7 +227,8 @@ private fun CaepinaxTabContent(
     preferencesStore: CaepinaxPreferencesStore,
     onImportedFontActivated: (String, FontFamily?) -> Unit,
     stateHolder: androidx.compose.runtime.saveable.SaveableStateHolder,
-    bottomContentPaddingDp: Int
+    bottomContentPaddingDp: Int,
+    mapBottomBarClearanceDp: Int
 ) {
     val motion = LocalCaepinaxMotion.current
     val tabAnimation = motion.effectiveTabAnimation
@@ -251,7 +278,7 @@ private fun CaepinaxTabContent(
                         onOpenOffline = { onNavigateTab(CaepinaxTab.OFFLINE) },
                         onOpenCompass = { onNavigateTab(CaepinaxTab.COMPASS) },
                         onOpenSettings = { onNavigateTab(CaepinaxTab.SETTINGS) },
-                        bottomBarClearanceDp = if (bottomContentPaddingDp == 0) 94 else 16
+                        bottomBarClearanceDp = mapBottomBarClearanceDp
                     )
 
                     CaepinaxTab.WAYPOINTS -> WaypointsPhase1Screen(
@@ -284,7 +311,8 @@ private fun CaepinaxTabContent(
 fun CaepinaxNavigationBar(
     selectedTab: CaepinaxTab,
     overMap: Boolean,
-    onTabSelected: (CaepinaxTab) -> Unit
+    onTabSelected: (CaepinaxTab) -> Unit,
+    onBarChromeHeightChanged: (Dp) -> Unit = {}
 ) {
     val density = LocalDensity.current
     SafeFontScope {
@@ -297,7 +325,13 @@ fun CaepinaxNavigationBar(
                 .testTag("caepinax_nav_bar")
         ) {
             val split = maxWidth < 310.dp || maxWidth < 315.dp * density.fontScale
-            Column {
+            Column(
+                modifier = Modifier.onSizeChanged { size ->
+                    if (size.height > 0) {
+                        onBarChromeHeightChanged(with(density) { size.height.toDp() } + 6.dp)
+                    }
+                }
+            ) {
                 CaepinaxTab.entries.chunked(if (split) 3 else 5).forEach { row ->
                     NavigationBar(
                         containerColor = Color.Transparent,

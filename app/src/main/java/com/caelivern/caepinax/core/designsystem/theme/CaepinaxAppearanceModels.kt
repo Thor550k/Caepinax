@@ -138,6 +138,28 @@ enum class CoordinateFormat(
     }
 }
 
+const val ACCURACY_THRESHOLD_MIN_M = 10
+const val ACCURACY_THRESHOLD_MAX_M = 100
+const val FRESHNESS_TIMEOUT_MIN_S = 5
+const val FRESHNESS_TIMEOUT_MAX_S = 60
+
+enum class GpsUpdateProfile(
+    val storedName: String,
+    val displayName: String,
+    val description: String,
+    val minTimeMs: Long,
+    val minDistanceMeters: Float
+) {
+    BALANCED("BALANCED", "Balanced", "Update about every 2 s or 2 m of movement", 2000L, 2f),
+    HIGH_ACCURACY_TRAIL("HIGH_ACCURACY_TRAIL", "High-Accuracy Trail", "Update every second for trail navigation (higher battery use)", 1000L, 0f),
+    BATTERY_SAVER("BATTERY_SAVER", "Battery Saver", "Update about every 5 s or 5 m (lower battery use)", 5000L, 5f);
+
+    companion object {
+        fun fromStoredName(name: String?): GpsUpdateProfile =
+            entries.firstOrNull { it.storedName == name } ?: BALANCED
+    }
+}
+
 data class CustomSwatch(
     val id: String,
     val name: String,
@@ -239,5 +261,8 @@ data class CaepinaxPreferencesSnapshot(
     val presets: Map<String, AppearancePreset> = emptyMap(),
     val importedFontNames: Map<String, String> = emptyMap(),
     val coldStartBannerDismissed: Boolean = false,
-    val corruptedStorageRecovered: Boolean = false
+    val corruptedStorageRecovered: Boolean = false,
+    val gpsUpdateProfile: GpsUpdateProfile = GpsUpdateProfile.BALANCED,
+    val accuracyThresholdMeters: Int = 25,
+    val liveFreshnessTimeoutSeconds: Int = 15
 )

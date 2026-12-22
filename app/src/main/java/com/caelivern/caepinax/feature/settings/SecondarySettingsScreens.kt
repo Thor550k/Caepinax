@@ -101,53 +101,6 @@ fun UnitsAndCoordinatesSettingsScreen(
 }
 
 @Composable
-fun LocationSettingsScreen(
-    bottomContentPaddingDp: Int,
-    onBack: () -> Unit
-) {
-    val tokens = LocalCaepinaxTheme.current
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .caepinaxCanvas()
-            .statusBarsPadding()
-            .testTag("location_settings_page"),
-        contentPadding = PaddingValues(
-            start = 20.dp,
-            top = 18.dp,
-            end = 20.dp,
-            bottom = (bottomContentPaddingDp + 24).dp
-        ),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        item {
-            CaepinaxSubScreenHeader(
-                title = "Location & GPS",
-                subtitle = "Offline GNSS and monotonic freshness",
-                onBack = onBack
-            )
-        }
-
-        item {
-            CaepinaxPanel {
-                Text(
-                    text = "No Permission Requested in Phase 1",
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = tokens.accentHeading
-                )
-                Text(
-                    text = "Caepinax never blocks launch on location access. Phase 2 introduces Android framework LocationManager GNSS with monotonic elapsedRealtimeNanos + BOOT_COUNT freshness validation so stale or inaccurate coordinates are never presented as live navigation.",
-                    fontSize = 14.sp,
-                    lineHeight = 20.sp,
-                    color = tokens.secondaryInk
-                )
-            }
-        }
-    }
-}
-
-@Composable
 fun OfflineStorageSettingsScreen(
     bottomContentPaddingDp: Int,
     onBack: () -> Unit
@@ -231,7 +184,7 @@ fun PrivacySettingsScreen(
                     color = tokens.accentHeading
                 )
                 Text(
-                    text = "Caepinax requires no account, collects no analytics, and performs zero runtime network connections in Phase 1. Appearance, typography, and local preferences stay exclusively on your device.",
+                    text = "Caepinax requires no account, collects no analytics, and makes no network connections. Location is read from your device's own GNSS receiver only while the app is open, kept in memory only, and discarded when the app closes. No location history is recorded. Appearance, typography, and local preferences stay exclusively on your device.",
                     fontSize = 14.sp,
                     lineHeight = 20.sp,
                     color = tokens.secondaryInk

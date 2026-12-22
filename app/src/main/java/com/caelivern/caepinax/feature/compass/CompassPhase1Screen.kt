@@ -26,7 +26,11 @@ import com.caelivern.caepinax.core.designsystem.components.CaepinaxScreenHeader
 import com.caelivern.caepinax.core.designsystem.components.CaepinaxStatusPill
 import com.caelivern.caepinax.core.designsystem.surface.caepinaxCanvas
 import com.caelivern.caepinax.core.designsystem.theme.LocalCaepinaxTheme
+import com.caelivern.caepinax.core.designsystem.theme.LocalCaepinaxCoordFormat
+import com.caelivern.caepinax.core.designsystem.theme.LocalCaepinaxUnits
+import com.caelivern.caepinax.core.location.LocationPresentation
 import com.caelivern.caepinax.core.designsystem.typography.tabularTelemetryStyle
+import com.caelivern.caepinax.feature.location.LocalCaepinaxLocation
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -64,6 +68,33 @@ fun CompassPhase1Screen(
                 label = "Sensor telemetry activates in Phase 3",
                 dotColor = tokens.telemetryAcquiring
             )
+        }
+
+        item {
+            CaepinaxPanel(modifier = Modifier.testTag("compass_gps_reference")) {
+                val locState = LocalCaepinaxLocation.current
+                val units = LocalCaepinaxUnits.current
+                val format = LocalCaepinaxCoordFormat.current
+                val view = LocationPresentation.telemetry(locState, units, format)
+                Text(
+                    text = "GPS Position Reference",
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = tokens.primaryInk
+                )
+                Text(
+                    text = LocationPresentation.status(locState, units).label,
+                    fontSize = 13.sp,
+                    color = tokens.secondaryInk
+                )
+                Text(
+                    text = view.coordinate
+                        ?.let { "${view.qualifier ?: ""} · $it" }
+                        ?: "GPS unavailable — the compass operates independently in Phase 3",
+                    style = tabularTelemetryStyle(fontSizeSp = 13f),
+                    color = tokens.accentText
+                )
+            }
         }
 
         item {

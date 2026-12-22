@@ -4,10 +4,12 @@ import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.emptyPreferences
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -113,5 +115,61 @@ class CaepinaxPreferencesPersistenceTest {
         assertEquals(BuiltInAccent.HORIZON_BLUE.storedName, snapshot.accentId)
         assertFalse(snapshot.daylightContrastBoost)
         scope.cancel()
+    }
+
+    @Test
+    fun gpsPreferencesPersistAcrossRestartAndAreClampedAndContainNoCoordinates() = runTest {
+        val prefsFile = File(tempFolder.newFolder("ds4"), "caepinax_prefs.preferences_pb")
+        val scope1 = CoroutineScope(Dispatchers.IO + SupervisorJob())
+        val store1 = CaepinaxPreferencesStore(PreferenceDataStoreFactory.create(scope = scope1, produceFile = { prefsFile }))
+
+        val defaults = store1.snapshotFlow.first()
+        assertEquals(GpsUpdateProfile.BALANCED, defaults.gpsUpdateProfile)
+        assertEquals(25, defaults.accuracyThresholdMeters)
+        assertEquals(15, defaults.liveFreshnessTimeoutSeconds)
+
+        store1.setGpsUpdateProfile(GpsUpdateProfile.HIGH_ACCURACY_TRAIL)
+        store1.setAccuracyThresholdMeters(40)
+        store1.setLiveFreshnessTimeoutSeconds(30)
+        scope1.cancel()
+
+        val scope2 = CoroutineScope(Dispatchers.IO + SupervisorJob())
+        val store2 = CaepinaxPreferencesStore(PreferenceDataStoreFactory.create(scope = scope2, produceFile = { prefsFile }))
+        val restored = store2.snapshotFlow.first()
+        assertEquals(GpsUpdateProfile.HIGH_ACCURACY_TRAIL, restored.gpsUpdateProfile)
+        assertEquals(40, restored.accuracyThresholdMeters)
+        assertEquals(30, restored.liveFreshnessTimeoutSeconds)
+
+        store2.setAccuracyThresholdMeters(5)
+        store2.setLiveFreshnessTimeoutSeconds(999)
+        val clamped = store2.snapshotFlow.first()
+        assertEquals(ACCURACY_THRESHOLD_MIN_M, clamped.accuracyThresholdMeters)
+        assertEquals(FRESHNESS_TIMEOUT_MAX_S, clamped.liveFreshnessTimeoutSeconds)
+        scope2.cancel()
+
+        // Privacy guard: only the three GPS preference keys may exist; no coordinate data is persisted.
+        val raw = prefsFile.readBytes().toString(Charsets.ISO_8859_1).lowercase()
+        assertFalse(raw.contains("latitude"))
+        assertFalse(raw.contains("longitude"))
+        assertTrue(raw.contains("gps_update_profile"))
+    }
+
+    @Test
+    fun cancellingCallerScopeMidWriteDoesNotDropPreferenceUpdate() = runTest {
+        val prefsFile = File(tempFolder.newFolder("ds5"), "caepinax_prefs.preferences_pb")
+        val dsScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+        val store = CaepinaxPreferencesStore(PreferenceDataStoreFactory.create(scope = dsScope, produceFile = { prefsFile }))
+
+        val transientUiScope = CoroutineScope(Dispatchers.Default + SupervisorJob())
+        val job = transientUiScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            store.setGpsUpdateProfile(GpsUpdateProfile.BATTERY_SAVER)
+        }
+        // Simulate immediate Back navigation cancelling the screen's rememberCoroutineScope()
+        transientUiScope.cancel()
+        job.join()
+
+        val saved = store.snapshotFlow.first()
+        assertEquals(GpsUpdateProfile.BATTERY_SAVER, saved.gpsUpdateProfile)
+        dsScope.cancel()
     }
 }

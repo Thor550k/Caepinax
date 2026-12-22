@@ -2,9 +2,16 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <!--
-        Phase 1 intentionally declares ZERO runtime permissions and ZERO network permissions.
-        Offline-first posture: no account, no cloud dependency, no mandatory permission walls.
+        Phase 2 permissions: foreground location ONLY.
+        No INTERNET, no ACCESS_NETWORK_STATE, no ACCESS_BACKGROUND_LOCATION, no foreground-service permission.
+        Location is requested contextually (never at cold launch) and never blocks the app.
     -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+
+    <uses-feature
+        android:name="android.hardware.location.gps"
+        android:required="false" />
 
     <application
         android:allowBackup="true"

@@ -380,43 +380,61 @@ fun CaepinaxStatusPill(
     useMapHudSurface: Boolean = false,
     onClick: (() -> Unit)? = null
 ) {
-    val tokens = LocalCaepinaxTheme.current
     SafeFontScope {
-        val baseModifier = if (useMapHudSurface) {
-            modifier.caepinaxMapHudSurface(shape = CaepinaxSurfaceDefaults.PillShape)
+        val visualModifier = if (useMapHudSurface) {
+            Modifier.caepinaxMapHudSurface(shape = CaepinaxSurfaceDefaults.PillShape)
         } else {
-            modifier.caepinaxSurface(shape = CaepinaxSurfaceDefaults.PillShape)
+            Modifier.caepinaxSurface(shape = CaepinaxSurfaceDefaults.PillShape)
         }
-        Row(
-            modifier = baseModifier
-                .then(
-                    if (onClick != null) {
-                        Modifier
-                            .heightIn(min = 38.dp)
-                            .clickable(role = Role.Button, onClick = onClick)
-                    } else {
-                        Modifier
-                    }
-                )
-                .padding(horizontal = 12.dp, vertical = 7.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
+        if (onClick != null) {
             Box(
-                modifier = Modifier
-                    .size(9.dp)
-                    .clip(CircleShape)
-                    .background(dotColor)
-            )
-            Text(
-                text = label,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = tokens.primaryInk,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                modifier = modifier
+                    .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                    .clickable(role = Role.Button, onClick = onClick),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                StatusPillBody(
+                    label = label,
+                    dotColor = dotColor,
+                    modifier = visualModifier.heightIn(min = 38.dp)
+                )
+            }
+        } else {
+            StatusPillBody(
+                label = label,
+                dotColor = dotColor,
+                modifier = modifier.then(visualModifier)
             )
         }
+    }
+}
+
+@Composable
+private fun StatusPillBody(
+    label: String,
+    dotColor: Color,
+    modifier: Modifier = Modifier
+) {
+    val tokens = LocalCaepinaxTheme.current
+    Row(
+        modifier = modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(9.dp)
+                .clip(CircleShape)
+                .background(dotColor)
+        )
+        Text(
+            text = label,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = tokens.primaryInk,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 

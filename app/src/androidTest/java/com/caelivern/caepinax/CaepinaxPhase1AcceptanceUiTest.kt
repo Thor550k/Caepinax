@@ -36,23 +36,30 @@ class CaepinaxPhase1AcceptanceUiTest {
     val composeRule = createAndroidComposeRule<MainActivity>()
 
     @Test
-    fun phase1ManifestDeclaresZeroPermissionsAndZeroNetworkAccess() {
+    fun manifestDeclaresOnlyApprovedForegroundLocationPermissionsAndNoNetworkAccess() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val pkgInfo = context.packageManager.getPackageInfo(
             context.packageName,
             PackageManager.GET_PERMISSIONS
         )
         // AndroidX Core automatically merges the app's own internal non-exported receiver signature permission.
-        // Assert ZERO Android platform permissions (no INTERNET, no LOCATION, no CAMERA, no STORAGE, etc.).
         val internalReceiverPerm = "${context.packageName}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
-        val nonInternalPermissions = pkgInfo.requestedPermissions
+        val declared = pkgInfo.requestedPermissions
             ?.toList()
             .orEmpty()
             .filterNot { it == internalReceiverPerm }
-        assertTrue(
-            "Phase 1 must not declare platform, runtime, or network permissions, found: $nonInternalPermissions",
-            nonInternalPermissions.isEmpty()
+            .toSet()
+        // Phase 2 allowlist: foreground location ONLY.
+        assertEquals(
+            setOf(
+                "android.permission.ACCESS_FINE_LOCATION",
+                "android.permission.ACCESS_COARSE_LOCATION"
+            ),
+            declared
         )
+        assertTrue(!declared.contains("android.permission.INTERNET"))
+        assertTrue(!declared.contains("android.permission.ACCESS_NETWORK_STATE"))
+        assertTrue(!declared.contains("android.permission.ACCESS_BACKGROUND_LOCATION"))
     }
 
     @Test

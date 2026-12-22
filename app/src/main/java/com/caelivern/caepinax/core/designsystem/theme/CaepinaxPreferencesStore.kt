@@ -3,6 +3,7 @@ package com.caelivern.caepinax.core.designsystem.theme
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -14,17 +15,15 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStoreFile
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
-
-private const val PREFS_DATASTORE_NAME = "caepinax_prefs"
-private const val SPLASH_SYNC_PREFS = "caepinax_splash_sync"
-private const val SPLASH_SURFACE_KEY = "surface_mode"
 
 /**
  * Jetpack DataStore-backed persistence for appearance, typography metadata, motion,
@@ -97,17 +96,30 @@ class CaepinaxPreferencesStore(
             presets = presets,
             importedFontNames = fontNames,
             coldStartBannerDismissed = prefs[KEY_COLD_START_DISMISSED] ?: false,
-            corruptedStorageRecovered = corruptionRecovered.get()
+            corruptedStorageRecovered = corruptionRecovered.get(),
+            gpsUpdateProfile = GpsUpdateProfile.fromStoredName(prefs[KEY_GPS_PROFILE]),
+            accuracyThresholdMeters = (prefs[KEY_ACCURACY_THRESHOLD] ?: 25)
+                .coerceIn(ACCURACY_THRESHOLD_MIN_M, ACCURACY_THRESHOLD_MAX_M),
+            liveFreshnessTimeoutSeconds = (prefs[KEY_FRESHNESS_TIMEOUT] ?: 15)
+                .coerceIn(FRESHNESS_TIMEOUT_MIN_S, FRESHNESS_TIMEOUT_MAX_S)
         )
     }
 
+    private suspend fun editDurably(transform: (MutablePreferences) -> Unit) {
+        withContext(NonCancellable) {
+            dataStore.edit { transform(it) }
+        }
+    }
+
     suspend fun setSurfaceMode(mode: SurfaceMode) {
-        dataStore.edit { it[KEY_SURFACE_MODE] = mode.storedName }
-        onSurfaceModeSynced(mode)
+        withContext(NonCancellable) {
+            dataStore.edit { it[KEY_SURFACE_MODE] = mode.storedName }
+            onSurfaceModeSynced(mode)
+        }
     }
 
     suspend fun setAccentId(accentId: String) {
-        dataStore.edit { prefs ->
+        editDurably { prefs ->
             val validSwatches = prefs[KEY_CUSTOM_SWATCHES].orEmpty()
                 .mapNotNull { raw -> runCatching { CustomSwatch.decode(raw).id }.getOrNull() }
                 .toSet()
@@ -118,43 +130,59 @@ class CaepinaxPreferencesStore(
     }
 
     suspend fun setDaylightContrastBoost(enabled: Boolean) {
-        dataStore.edit { it[KEY_DAYLIGHT_BOOST] = enabled }
+        editDurably { it[KEY_DAYLIGHT_BOOST] = enabled }
     }
 
     suspend fun setGlassTransparency(amount: Int) {
-        dataStore.edit { it[KEY_GLASS_TRANSPARENCY] = amount.coerceIn(0, MAX_GLASS_TRANSPARENCY) }
+        editDurably { it[KEY_GLASS_TRANSPARENCY] = amount.coerceIn(0, MAX_GLASS_TRANSPARENCY) }
     }
 
     suspend fun setFontId(fontId: String) {
-        dataStore.edit { it[KEY_FONT_ID] = fontId }
+        editDurably { it[KEY_FONT_ID] = fontId }
     }
 
     suspend fun setScreenAnimation(choice: ScreenAnimationChoice) {
-        dataStore.edit { it[KEY_SCREEN_ANIM] = choice.storedName }
+        editDurably { it[KEY_SCREEN_ANIM] = choice.storedName }
     }
 
     suspend fun setTabAnimation(choice: TabAnimationChoice) {
-        dataStore.edit { it[KEY_TAB_ANIM] = choice.storedName }
+        editDurably { it[KEY_TAB_ANIM] = choice.storedName }
     }
 
     suspend fun setMotionSpeed(choice: MotionSpeedChoice) {
-        dataStore.edit { it[KEY_MOTION_SPEED] = choice.storedName }
+        editDurably { it[KEY_MOTION_SPEED] = choice.storedName }
     }
 
     suspend fun setReduceMotion(enabled: Boolean) {
-        dataStore.edit { it[KEY_REDUCE_MOTION] = enabled }
+        editDurably { it[KEY_REDUCE_MOTION] = enabled }
     }
 
     suspend fun setUnitSystem(units: UnitSystem) {
-        dataStore.edit { it[KEY_UNIT_SYSTEM] = units.storedName }
+        editDurably { it[KEY_UNIT_SYSTEM] = units.storedName }
     }
 
     suspend fun setCoordinateFormat(format: CoordinateFormat) {
-        dataStore.edit { it[KEY_COORDINATE_FORMAT] = format.storedName }
+        editDurably { it[KEY_COORDINATE_FORMAT] = format.storedName }
+    }
+
+    suspend fun setGpsUpdateProfile(profile: GpsUpdateProfile) {
+        editDurably { it[KEY_GPS_PROFILE] = profile.storedName }
+    }
+
+    suspend fun setAccuracyThresholdMeters(meters: Int) {
+        editDurably {
+            it[KEY_ACCURACY_THRESHOLD] = meters.coerceIn(ACCURACY_THRESHOLD_MIN_M, ACCURACY_THRESHOLD_MAX_M)
+        }
+    }
+
+    suspend fun setLiveFreshnessTimeoutSeconds(seconds: Int) {
+        editDurably {
+            it[KEY_FRESHNESS_TIMEOUT] = seconds.coerceIn(FRESHNESS_TIMEOUT_MIN_S, FRESHNESS_TIMEOUT_MAX_S)
+        }
     }
 
     suspend fun setColdStartBannerDismissed(dismissed: Boolean) {
-        dataStore.edit { it[KEY_COLD_START_DISMISSED] = dismissed }
+        editDurably { it[KEY_COLD_START_DISMISSED] = dismissed }
     }
 
     suspend fun saveCustomSwatch(name: String, rawHex: String, existingId: String? = null): CustomSwatch {
@@ -162,7 +190,7 @@ class CaepinaxPreferencesStore(
         val cleanName = name.trim().take(40)
         require(cleanName.isNotBlank()) { "Swatch name cannot be blank." }
         var created: CustomSwatch? = null
-        dataStore.edit { prefs ->
+        editDurably { prefs ->
             val current = prefs[KEY_CUSTOM_SWATCHES].orEmpty()
                 .mapNotNull { runCatching { CustomSwatch.decode(it) }.getOrNull() }
                 .associateBy { it.id }
@@ -180,7 +208,7 @@ class CaepinaxPreferencesStore(
     }
 
     suspend fun removeCustomSwatch(swatchId: String) {
-        dataStore.edit { prefs ->
+        editDurably { prefs ->
             val remaining = prefs[KEY_CUSTOM_SWATCHES].orEmpty()
                 .mapNotNull { runCatching { CustomSwatch.decode(it) }.getOrNull() }
                 .filterNot { it.id == swatchId }
@@ -195,7 +223,7 @@ class CaepinaxPreferencesStore(
         val cleanName = name.trim().take(40)
         require(cleanName.isNotBlank()) { "Preset name cannot be blank." }
         var saved: AppearancePreset? = null
-        dataStore.edit { prefs ->
+        editDurably { prefs ->
             val current = prefs[KEY_PRESETS].orEmpty()
                 .mapNotNull { runCatching { AppearancePreset.decode(it) }.getOrNull() }
                 .associateBy { it.id }
@@ -226,7 +254,7 @@ class CaepinaxPreferencesStore(
     }
 
     suspend fun deletePreset(presetId: String) {
-        dataStore.edit { prefs ->
+        editDurably { prefs ->
             val remaining = prefs[KEY_PRESETS].orEmpty()
                 .mapNotNull { runCatching { AppearancePreset.decode(it) }.getOrNull() }
                 .filterNot { it.id == presetId }
@@ -243,65 +271,67 @@ class CaepinaxPreferencesStore(
         isImportedFontAvailable: (String) -> Boolean
     ): String {
         val notices = mutableListOf<String>()
-        dataStore.edit { prefs ->
-            val swatches = prefs[KEY_CUSTOM_SWATCHES].orEmpty()
-                .mapNotNull { runCatching { CustomSwatch.decode(it) }.getOrNull() }
-                .associateBy { it.id }
-                .toMutableMap()
+        withContext(NonCancellable) {
+            dataStore.edit { prefs ->
+                val swatches = prefs[KEY_CUSTOM_SWATCHES].orEmpty()
+                    .mapNotNull { runCatching { CustomSwatch.decode(it) }.getOrNull() }
+                    .associateBy { it.id }
+                    .toMutableMap()
 
-            val resolvedAccent = when {
-                !preset.accentId.startsWith(CUSTOM_ACCENT_PREFIX) ->
-                    BuiltInAccent.fromStoredName(preset.accentId).storedName
+                val resolvedAccent = when {
+                    !preset.accentId.startsWith(CUSTOM_ACCENT_PREFIX) ->
+                        BuiltInAccent.fromStoredName(preset.accentId).storedName
 
-                swatches[preset.accentId]?.hex == preset.customHex ->
-                    preset.accentId
+                    swatches[preset.accentId]?.hex == preset.customHex ->
+                        preset.accentId
 
-                else -> {
-                    val existingByHex = swatches.values.firstOrNull { it.hex == preset.customHex }
-                    when {
-                        existingByHex != null -> existingByHex.id
-                        preset.customHex.isNotBlank() && swatches.size < MAX_CUSTOM_SWATCHES -> {
-                            val restoredId = CUSTOM_ACCENT_PREFIX + UUID.randomUUID().toString()
-                            swatches[restoredId] = CustomSwatch(restoredId, preset.name, preset.customHex)
-                            prefs[KEY_CUSTOM_SWATCHES] = swatches.values.map { it.encode() }.toSet()
-                            notices += "Restored preset custom color."
-                            restoredId
-                        }
-                        else -> {
-                            notices += "Custom accent unavailable; using Horizon Blue."
-                            BuiltInAccent.HORIZON_BLUE.storedName
+                    else -> {
+                        val existingByHex = swatches.values.firstOrNull { it.hex == preset.customHex }
+                        when {
+                            existingByHex != null -> existingByHex.id
+                            preset.customHex.isNotBlank() && swatches.size < MAX_CUSTOM_SWATCHES -> {
+                                val restoredId = CUSTOM_ACCENT_PREFIX + UUID.randomUUID().toString()
+                                swatches[restoredId] = CustomSwatch(restoredId, preset.name, preset.customHex)
+                                prefs[KEY_CUSTOM_SWATCHES] = swatches.values.map { it.encode() }.toSet()
+                                notices += "Restored preset custom color."
+                                restoredId
+                            }
+                            else -> {
+                                notices += "Custom accent unavailable; using Horizon Blue."
+                                BuiltInAccent.HORIZON_BLUE.storedName
+                            }
                         }
                     }
                 }
-            }
 
-            val resolvedFont = if (preset.fontId.startsWith(IMPORTED_FONT_PREFIX)) {
-                if (isImportedFontAvailable(preset.fontId)) {
-                    preset.fontId
+                val resolvedFont = if (preset.fontId.startsWith(IMPORTED_FONT_PREFIX)) {
+                    if (isImportedFontAvailable(preset.fontId)) {
+                        preset.fontId
+                    } else {
+                        notices += "Imported font unavailable; using System Default."
+                        BuiltInFont.SYSTEM.storedName
+                    }
                 } else {
-                    notices += "Imported font unavailable; using System Default."
-                    BuiltInFont.SYSTEM.storedName
+                    BuiltInFont.fromStoredName(preset.fontId).storedName
                 }
-            } else {
-                BuiltInFont.fromStoredName(preset.fontId).storedName
-            }
 
-            prefs[KEY_ACCENT_ID] = resolvedAccent
-            prefs[KEY_SURFACE_MODE] = preset.surfaceMode.storedName
-            prefs[KEY_DAYLIGHT_BOOST] = preset.daylightContrastBoost
-            prefs[KEY_GLASS_TRANSPARENCY] = preset.glassTransparency.coerceIn(0, MAX_GLASS_TRANSPARENCY)
-            prefs[KEY_FONT_ID] = resolvedFont
-            prefs[KEY_SCREEN_ANIM] = preset.screenAnimation.storedName
-            prefs[KEY_TAB_ANIM] = preset.tabAnimation.storedName
-            prefs[KEY_MOTION_SPEED] = preset.motionSpeed.storedName
-            prefs[KEY_REDUCE_MOTION] = preset.reduceMotion
+                prefs[KEY_ACCENT_ID] = resolvedAccent
+                prefs[KEY_SURFACE_MODE] = preset.surfaceMode.storedName
+                prefs[KEY_DAYLIGHT_BOOST] = preset.daylightContrastBoost
+                prefs[KEY_GLASS_TRANSPARENCY] = preset.glassTransparency.coerceIn(0, MAX_GLASS_TRANSPARENCY)
+                prefs[KEY_FONT_ID] = resolvedFont
+                prefs[KEY_SCREEN_ANIM] = preset.screenAnimation.storedName
+                prefs[KEY_TAB_ANIM] = preset.tabAnimation.storedName
+                prefs[KEY_MOTION_SPEED] = preset.motionSpeed.storedName
+                prefs[KEY_REDUCE_MOTION] = preset.reduceMotion
+            }
+            onSurfaceModeSynced(preset.surfaceMode)
         }
-        onSurfaceModeSynced(preset.surfaceMode)
         return notices.joinToString(" ").ifBlank { "Preset applied." }
     }
 
     suspend fun upsertImportedFontName(fontId: String, displayName: String) {
-        dataStore.edit { prefs ->
+        editDurably { prefs ->
             val map = prefs[KEY_IMPORTED_FONT_NAMES].orEmpty()
                 .mapNotNull { entry ->
                     val idx = entry.indexOf('|')
@@ -316,7 +346,7 @@ class CaepinaxPreferencesStore(
     }
 
     suspend fun removeImportedFontName(fontId: String) {
-        dataStore.edit { prefs ->
+        editDurably { prefs ->
             val map = prefs[KEY_IMPORTED_FONT_NAMES].orEmpty()
                 .mapNotNull { entry ->
                     val idx = entry.indexOf('|')
@@ -334,21 +364,28 @@ class CaepinaxPreferencesStore(
     }
 
     suspend fun resetAppearanceDefaults() {
-        dataStore.edit { prefs ->
-            prefs[KEY_SURFACE_MODE] = SurfaceMode.AMOLED_BLACK.storedName
-            prefs[KEY_ACCENT_ID] = BuiltInAccent.HORIZON_BLUE.storedName
-            prefs[KEY_DAYLIGHT_BOOST] = false
-            prefs[KEY_GLASS_TRANSPARENCY] = 0
-            prefs[KEY_FONT_ID] = BuiltInFont.SYSTEM.storedName
-            prefs[KEY_SCREEN_ANIM] = ScreenAnimationChoice.CAEPINAX_FLOW.storedName
-            prefs[KEY_TAB_ANIM] = TabAnimationChoice.DIRECTIONAL_DROP.storedName
-            prefs[KEY_MOTION_SPEED] = MotionSpeedChoice.NORMAL.storedName
-            prefs[KEY_REDUCE_MOTION] = false
+        withContext(NonCancellable) {
+            dataStore.edit { prefs ->
+                prefs[KEY_SURFACE_MODE] = SurfaceMode.AMOLED_BLACK.storedName
+                prefs[KEY_ACCENT_ID] = BuiltInAccent.HORIZON_BLUE.storedName
+                prefs[KEY_DAYLIGHT_BOOST] = false
+                prefs[KEY_GLASS_TRANSPARENCY] = 0
+                prefs[KEY_FONT_ID] = BuiltInFont.SYSTEM.storedName
+                prefs[KEY_SCREEN_ANIM] = ScreenAnimationChoice.CAEPINAX_FLOW.storedName
+                prefs[KEY_TAB_ANIM] = TabAnimationChoice.DIRECTIONAL_DROP.storedName
+                prefs[KEY_MOTION_SPEED] = MotionSpeedChoice.NORMAL.storedName
+                prefs[KEY_REDUCE_MOTION] = false
+            }
+            onSurfaceModeSynced(SurfaceMode.AMOLED_BLACK)
         }
-        onSurfaceModeSynced(SurfaceMode.AMOLED_BLACK)
     }
 
     companion object {
+        const val PREFS_DATASTORE_NAME = "caepinax_prefs"
+        const val PREFS_DATASTORE_RELATIVE_PATH = "datastore/caepinax_prefs.preferences_pb"
+        const val SPLASH_SYNC_PREFS_NAME = "caepinax_splash_sync"
+        const val SPLASH_SYNC_PREFS_FILENAME = "caepinax_splash_sync.xml"
+        private const val SPLASH_SURFACE_KEY = "surface_mode"
         const val IMPORTED_FONT_PREFIX = "font1-"
 
         private val KEY_SURFACE_MODE = stringPreferencesKey("surface_mode")
@@ -366,6 +403,9 @@ class CaepinaxPreferencesStore(
         private val KEY_PRESETS = stringSetPreferencesKey("appearance_presets")
         private val KEY_IMPORTED_FONT_NAMES = stringSetPreferencesKey("imported_font_names")
         private val KEY_COLD_START_DISMISSED = booleanPreferencesKey("cold_start_banner_dismissed")
+        private val KEY_GPS_PROFILE = stringPreferencesKey("gps_update_profile")
+        private val KEY_ACCURACY_THRESHOLD = intPreferencesKey("gps_accuracy_threshold_m")
+        private val KEY_FRESHNESS_TIMEOUT = intPreferencesKey("gps_freshness_timeout_s")
 
         @Volatile
         private var instance: CaepinaxPreferencesStore? = null
@@ -388,7 +428,7 @@ class CaepinaxPreferencesStore(
                         onSurfaceModeSynced = { mode ->
                             // Tiny synchronous mirror solely so Activity.onCreate SplashScreen
                             // can pick Black/Smoky/Light before Compose starts without blocking main thread on DataStore.
-                            appContext.getSharedPreferences(SPLASH_SYNC_PREFS, Context.MODE_PRIVATE)
+                            appContext.getSharedPreferences(SPLASH_SYNC_PREFS_NAME, Context.MODE_PRIVATE)
                                 .edit()
                                 .putString(SPLASH_SURFACE_KEY, mode.storedName)
                                 .apply()
@@ -404,7 +444,7 @@ class CaepinaxPreferencesStore(
         }
 
         fun readSplashSurfaceMode(context: Context): SurfaceMode {
-            val stored = context.getSharedPreferences(SPLASH_SYNC_PREFS, Context.MODE_PRIVATE)
+            val stored = context.getSharedPreferences(SPLASH_SYNC_PREFS_NAME, Context.MODE_PRIVATE)
                 .getString(SPLASH_SURFACE_KEY, null)
             return SurfaceMode.fromStoredName(stored)
         }
