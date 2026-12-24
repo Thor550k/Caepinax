@@ -41,7 +41,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -117,108 +116,88 @@ fun CaepinaxAppShell(
     }
 
     val navVisible = !(selectedTab == CaepinaxTab.MAP && immersiveMapMode)
+    val density = LocalDensity.current
+    var navBarTotalHeightDp by remember { mutableStateOf(104.dp) }
+    var navBarChromeHeightDp by remember { mutableStateOf(94.dp) }
+    var navRailWidthDp by remember { mutableStateOf(88.dp) }
+    val nonMapBottomInset = if (!isLandscape && selectedTab != CaepinaxTab.MAP && navVisible) navBarTotalHeightDp else 0.dp
+    val contentStartInset = if (isLandscape && navVisible) navRailWidthDp else 0.dp
 
-    if (isLandscape) {
-        Row(
-            modifier = modifier
-                .fillMaxSize()
-                .caepinaxCanvas()
-                .testTag("landscape_shell")
-        ) {
-            AnimatedVisibility(
-                visible = navVisible,
-                enter = slideInHorizontally { -it } + fadeIn(),
-                exit = slideOutHorizontally { -it } + fadeOut()
-            ) {
-                CaepinaxNavigationRail(
-                    selectedTab = selectedTab,
-                    onTabSelected = { tab ->
-                        if (tab != CaepinaxTab.MAP) immersiveMapMode = false
-                        selectedTabName = tab.name
-                    }
-                )
-            }
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxSize()
-                    .then(if (selectedTab != CaepinaxTab.MAP) Modifier.navigationBarsPadding() else Modifier)
-            ) {
-                CaepinaxTabContent(
-                    selectedTab = selectedTab,
-                    immersiveMapMode = immersiveMapMode,
-                    onImmersiveModeChange = { immersiveMapMode = it },
-                    onNavigateTab = { tab ->
-                        if (tab != CaepinaxTab.MAP) immersiveMapMode = false
-                        selectedTabName = tab.name
-                    },
-                    snapshot = snapshot,
-                    preferencesStore = preferencesStore,
-                    onImportedFontActivated = onImportedFontActivated,
-                    stateHolder = stateHolder,
-                    bottomContentPaddingDp = 16,
-                    mapBottomBarClearanceDp = 16
-                )
-            }
-        }
-    } else {
-        val density = LocalDensity.current
-        var navBarTotalHeightDp by remember { mutableStateOf(104.dp) }
-        var navBarChromeHeightDp by remember { mutableStateOf(94.dp) }
-        val nonMapBottomInset = if (selectedTab != CaepinaxTab.MAP && navVisible) navBarTotalHeightDp else 0.dp
-
+    // Render CaepinaxTabContent unconditionally in a single composition slot across portrait and
+    // landscape so rememberSaveable state inside tabs (e.g., Settings sub-pages) survives rotation.
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .caepinaxCanvas()
+            .testTag(if (isLandscape) "landscape_shell" else "portrait_shell")
+    ) {
         Box(
-            modifier = modifier
+            modifier = Modifier
                 .fillMaxSize()
-                .caepinaxCanvas()
-                .testTag("portrait_shell")
+                .padding(start = contentStartInset, bottom = nonMapBottomInset)
+                .then(if (isLandscape && selectedTab != CaepinaxTab.MAP) Modifier.navigationBarsPadding() else Modifier)
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(bottom = nonMapBottomInset)
-            ) {
-                CaepinaxTabContent(
-                    selectedTab = selectedTab,
-                    immersiveMapMode = immersiveMapMode,
-                    onImmersiveModeChange = { immersiveMapMode = it },
-                    onNavigateTab = { tab ->
-                        if (tab != CaepinaxTab.MAP) immersiveMapMode = false
-                        selectedTabName = tab.name
-                    },
-                    snapshot = snapshot,
-                    preferencesStore = preferencesStore,
-                    onImportedFontActivated = onImportedFontActivated,
-                    stateHolder = stateHolder,
-                    bottomContentPaddingDp = if (selectedTab == CaepinaxTab.MAP) 0 else 8,
-                    mapBottomBarClearanceDp = navBarChromeHeightDp.value.toInt().coerceAtLeast(86)
-                )
-            }
+            CaepinaxTabContent(
+                selectedTab = selectedTab,
+                immersiveMapMode = immersiveMapMode,
+                onImmersiveModeChange = { immersiveMapMode = it },
+                onNavigateTab = { tab ->
+                    if (tab != CaepinaxTab.MAP) immersiveMapMode = false
+                    selectedTabName = tab.name
+                },
+                snapshot = snapshot,
+                preferencesStore = preferencesStore,
+                onImportedFontActivated = onImportedFontActivated,
+                stateHolder = stateHolder,
+                bottomContentPaddingDp = if (isLandscape) 16 else if (selectedTab == CaepinaxTab.MAP) 0 else 8,
+                mapBottomBarClearanceDp = if (isLandscape) 16 else navBarChromeHeightDp.value.toInt().coerceAtLeast(86)
+            )
+        }
 
-            AnimatedVisibility(
-                visible = navVisible,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .onSizeChanged { size ->
-                        if (size.height > 0) {
-                            navBarTotalHeightDp = with(density) { size.height.toDp() }
-                        }
-                    },
-                enter = slideInVertically { it } + fadeIn(),
-                exit = slideOutVertically { it } + fadeOut()
-            ) {
-                CaepinaxNavigationBar(
-                    selectedTab = selectedTab,
-                    overMap = selectedTab == CaepinaxTab.MAP,
-                    onTabSelected = { tab ->
-                        if (tab != CaepinaxTab.MAP) immersiveMapMode = false
-                        selectedTabName = tab.name
-                    },
-                    onBarChromeHeightChanged = { measured ->
-                        navBarChromeHeightDp = measured
+        AnimatedVisibility(
+            visible = isLandscape && navVisible,
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .onSizeChanged { size ->
+                    if (size.width > 0) {
+                        navRailWidthDp = with(density) { size.width.toDp() }
                     }
-                )
-            }
+                },
+            enter = slideInHorizontally { -it } + fadeIn(),
+            exit = slideOutHorizontally { -it } + fadeOut()
+        ) {
+            CaepinaxNavigationRail(
+                selectedTab = selectedTab,
+                onTabSelected = { tab ->
+                    if (tab != CaepinaxTab.MAP) immersiveMapMode = false
+                    selectedTabName = tab.name
+                }
+            )
+        }
+
+        AnimatedVisibility(
+            visible = !isLandscape && navVisible,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .onSizeChanged { size ->
+                    if (size.height > 0) {
+                        navBarTotalHeightDp = with(density) { size.height.toDp() }
+                    }
+                },
+            enter = slideInVertically { it } + fadeIn(),
+            exit = slideOutVertically { it } + fadeOut()
+        ) {
+            CaepinaxNavigationBar(
+                selectedTab = selectedTab,
+                overMap = selectedTab == CaepinaxTab.MAP,
+                onTabSelected = { tab ->
+                    if (tab != CaepinaxTab.MAP) immersiveMapMode = false
+                    selectedTabName = tab.name
+                },
+                onBarChromeHeightChanged = { measured ->
+                    navBarChromeHeightDp = measured
+                }
+            )
         }
     }
 }

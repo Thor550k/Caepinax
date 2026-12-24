@@ -68,4 +68,16 @@ class HeadingMathTest {
         assertEquals("-4.5° W", HeadingMath.formatDeclination(-4.52f))
         assertEquals("0.0°", HeadingMath.formatDeclination(0.01f))
     }
+
+    @Test
+    fun continuousAngleTrackerUnwrapsAcrossNorthAndResetsOnNull() {
+        val tracker = ContinuousAngleTracker()
+        assertEquals(350f, tracker.update(350f), 1e-4f)
+        assertEquals(370f, tracker.update(10f), 1e-4f)
+        assertEquals(350f, tracker.update(350f), 1e-4f)
+        assertEquals(180f, tracker.update(180f), 1e-4f)
+        assertEquals(180f, tracker.update(180f), 1e-4f)
+        assertEquals(0f, tracker.update(null), 1e-4f)
+        assertEquals(270f, tracker.update(270f), 1e-4f)
+    }
 }

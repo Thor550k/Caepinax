@@ -3,6 +3,7 @@ package com.caelivern.caepinax.core.designsystem.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -266,7 +267,11 @@ fun CaepinaxToggleCard(
         modifier = modifier
             .fillMaxWidth()
             .caepinaxSurface(active = checked)
-            .clickable(role = Role.Switch) { onCheckedChange(!checked) }
+            .toggleable(
+                value = checked,
+                role = Role.Switch,
+                onValueChange = onCheckedChange
+            )
             .padding(horizontal = 16.dp, vertical = 14.dp)
             .heightIn(min = 52.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -292,7 +297,7 @@ fun CaepinaxToggleCard(
         }
         Switch(
             checked = checked,
-            onCheckedChange = onCheckedChange,
+            onCheckedChange = null,
             colors = SwitchDefaults.colors(
                 checkedThumbColor = tokens.onAccentSurface,
                 checkedTrackColor = tokens.accentSurface,

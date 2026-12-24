@@ -19,6 +19,7 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -269,6 +270,9 @@ private fun ThemeAndOutdoorSurfacePage(
         }
 
         item {
+            var sliderGlass by remember(snapshot.glassTransparency) {
+                mutableFloatStateOf(snapshot.glassTransparency.toFloat())
+            }
             CaepinaxPanel {
                 Text(
                     text = "Glass Transparency",
@@ -280,15 +284,17 @@ private fun ThemeAndOutdoorSurfacePage(
                     text = when {
                         snapshot.surfaceMode.isLight -> "Disabled in High-Contrast Light to maintain outdoor legibility."
                         snapshot.daylightContrastBoost -> "Paused while Daylight Contrast Boost is active."
-                        else -> "+${snapshot.glassTransparency}% extra transparency · 0% keeps default frosted glass"
+                        else -> "+${sliderGlass.toInt()}% extra transparency · 0% keeps default frosted glass"
                     },
                     fontSize = 13.sp,
                     color = tokens.secondaryInk
                 )
                 Slider(
-                    value = snapshot.glassTransparency.toFloat(),
-                    onValueChange = { value ->
-                        scope.launch { preferencesStore.setGlassTransparency(value.toInt()) }
+                    value = sliderGlass,
+                    onValueChange = { sliderGlass = it },
+                    onValueChangeFinished = {
+                        val commit = sliderGlass.toInt()
+                        scope.launch { preferencesStore.setGlassTransparency(commit) }
                     },
                     enabled = !snapshot.surfaceMode.isLight && !snapshot.daylightContrastBoost,
                     valueRange = 0f..MAX_GLASS_TRANSPARENCY.toFloat(),
@@ -304,8 +310,11 @@ private fun ThemeAndOutdoorSurfacePage(
                 )
                 CaepinaxOptionButton(
                     text = "Reset to 0%",
-                    enabled = snapshot.glassTransparency > 0,
-                    onClick = { scope.launch { preferencesStore.setGlassTransparency(0) } }
+                    enabled = snapshot.glassTransparency > 0 || sliderGlass.toInt() > 0,
+                    onClick = {
+                        sliderGlass = 0f
+                        scope.launch { preferencesStore.setGlassTransparency(0) }
+                    }
                 )
             }
         }

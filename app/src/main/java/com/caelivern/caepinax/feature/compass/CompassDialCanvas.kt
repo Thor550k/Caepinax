@@ -6,11 +6,8 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -26,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import com.caelivern.caepinax.core.designsystem.theme.LocalCaepinaxMotion
 import com.caelivern.caepinax.core.designsystem.theme.LocalCaepinaxTheme
 import com.caelivern.caepinax.core.orientation.CompassState
+import com.caelivern.caepinax.core.orientation.ContinuousAngleTracker
 import com.caelivern.caepinax.core.orientation.HeadingMath
 import com.caelivern.caepinax.core.orientation.isTrustworthy
 import kotlin.math.PI
@@ -48,23 +46,8 @@ fun CompassDialCanvas(
     val reduceMotion = motion.reduceMotion
 
     // Track continuous unwrapped dial angle so crossing 359° <-> 0° never spins backwards 359°.
-    var continuousTarget by remember { mutableFloatStateOf(headingDeg ?: 0f) }
-    var hasAnchored by remember { mutableFloatStateOf(if (headingDeg != null) 1f else 0f) }
-
-    SideEffect {
-        if (headingDeg != null) {
-            if (hasAnchored == 0f) {
-                continuousTarget = headingDeg
-                hasAnchored = 1f
-            } else {
-                val delta = HeadingMath.shortestAngularDelta(continuousTarget.toDouble(), headingDeg.toDouble())
-                continuousTarget += delta.toFloat()
-            }
-        } else {
-            hasAnchored = 0f
-            continuousTarget = 0f
-        }
-    }
+    val angleTracker = remember { ContinuousAngleTracker() }
+    val continuousTarget = remember(headingDeg) { angleTracker.update(headingDeg) }
 
     val displayedAngle by animateFloatAsState(
         targetValue = continuousTarget,

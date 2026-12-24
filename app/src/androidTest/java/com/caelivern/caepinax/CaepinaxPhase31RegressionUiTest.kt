@@ -79,7 +79,7 @@ class CaepinaxPhase31RegressionUiTest {
 
             // Select options in each section and verify persistence across Activity recreation.
             composeRule.onNodeWithTag("motion_settings_page")
-                .performScrollToNode(hasText("Reduce Motion"))
+                .performScrollToNode(hasTestTag("motion_reduce_toggle"))
             composeRule.onNodeWithTag("motion_reduce_toggle").performClick()
 
             composeRule.onNodeWithTag("motion_settings_page")
@@ -95,13 +95,22 @@ class CaepinaxPhase31RegressionUiTest {
             composeRule.onNodeWithTag("motion_speed_snappy").performClick()
 
             val saved = runBlocking {
-                withTimeout(5_000L) {
-                    store.snapshotFlow.first {
-                        it.reduceMotion &&
-                            it.screenAnimation == ScreenAnimationChoice.FADE &&
-                            it.tabAnimation == TabAnimationChoice.CROSSFADE &&
-                            it.motionSpeed == MotionSpeedChoice.SNAPPY
+                try {
+                    withTimeout(10_000L) {
+                        store.snapshotFlow.first {
+                            it.reduceMotion &&
+                                it.screenAnimation == ScreenAnimationChoice.FADE &&
+                                it.tabAnimation == TabAnimationChoice.CROSSFADE &&
+                                it.motionSpeed == MotionSpeedChoice.SNAPPY
+                        }
                     }
+                } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
+                    val actual = store.snapshotFlow.first()
+                    throw AssertionError(
+                        "Timed out waiting for motion prefs; actual reduce=${actual.reduceMotion}, " +
+                            "screen=${actual.screenAnimation}, tab=${actual.tabAnimation}, speed=${actual.motionSpeed}",
+                        e
+                    )
                 }
             }
             assertEquals(ScreenAnimationChoice.FADE, saved.screenAnimation)

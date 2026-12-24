@@ -343,13 +343,10 @@ class CaepinaxPhase2LocationUiTest {
         )
         composeRule.onNodeWithTag("gps_profile_balanced").performClick()
 
-        // Landscape 200% font scale: controls remain visible and clickable beside NavigationRail.
+        // Landscape 200% font scale: current sub-page is preserved beside NavigationRail and controls remain clickable.
         composeRule.runOnIdle { landscape = true }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("landscape_shell").assertIsDisplayed()
-        composeRule.onNodeWithTag("settings_hub")
-            .performScrollToNode(hasTestTag("settings_card_location"))
-        composeRule.onNodeWithTag("settings_card_location").performClick()
         composeRule.onNodeWithTag("location_settings_page")
             .performScrollToNode(hasTestTag("gps_profile_battery_saver"))
         composeRule.onNodeWithTag("gps_profile_battery_saver").assertIsDisplayed()

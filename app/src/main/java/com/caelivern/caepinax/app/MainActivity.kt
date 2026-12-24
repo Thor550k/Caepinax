@@ -3,10 +3,14 @@ package com.caelivern.caepinax.app
 import android.Manifest
 import android.content.Intent
 import android.graphics.Color as AndroidColor
+import android.hardware.display.DisplayManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
+import android.view.Display
 import android.view.Surface
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -47,6 +51,19 @@ class MainActivity : ComponentActivity() {
 
     private lateinit var locationController: AndroidGnssLocationController
     private lateinit var compassController: AndroidCompassController
+    private var displayManager: DisplayManager? = null
+
+    private val displayListener = object : DisplayManager.DisplayListener {
+        override fun onDisplayAdded(displayId: Int) = Unit
+
+        override fun onDisplayRemoved(displayId: Int) = Unit
+
+        override fun onDisplayChanged(displayId: Int) {
+            if (displayId == currentDisplayId()) {
+                compassController.setDisplayRotation(currentDisplayRotation())
+            }
+        }
+    }
 
     /** In-memory only: true after the OS reports the permission request can no longer be shown. */
     private var permissionRequestBlocked = false
@@ -74,6 +91,7 @@ class MainActivity : ComponentActivity() {
 
         locationController = AndroidGnssLocationController(this)
         compassController = AndroidCompassController(this)
+        displayManager = getSystemService(DISPLAY_SERVICE) as? DisplayManager
         compassController.setDisplayRotation(currentDisplayRotation())
 
         val preferencesStore = CaepinaxPreferencesStore.getInstance(applicationContext)
@@ -166,6 +184,7 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         locationController.start()
         compassController.setDisplayRotation(currentDisplayRotation())
+        displayManager?.registerDisplayListener(displayListener, Handler(Looper.getMainLooper()))
         compassController.setForegroundActive(true)
     }
 
@@ -177,10 +196,21 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
-        // Foreground-only: all location and compass listeners are unregistered when UI is not visible.
+        // Foreground-only: all location, compass, and display listeners are unregistered when UI is not visible.
+        displayManager?.unregisterDisplayListener(displayListener)
         compassController.setForegroundActive(false)
         locationController.stop()
         super.onStop()
+    }
+
+    private fun currentDisplayId(): Int {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            display?.displayId ?: Display.DEFAULT_DISPLAY
+        } else {
+            @Suppress("DEPRECATION")
+            (getSystemService(WINDOW_SERVICE) as? WindowManager)?.defaultDisplay?.displayId
+                ?: Display.DEFAULT_DISPLAY
+        }
     }
 
     private fun currentDisplayRotation(): DisplayRotation {

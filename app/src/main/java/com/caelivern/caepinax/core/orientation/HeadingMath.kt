@@ -89,3 +89,28 @@ object HeadingMath {
         }
     }
 }
+
+/**
+ * Tracks a continuous unwrapped angle across the 359° <-> 0° boundary so animated dials
+ * always follow the shortest arc without a full backward spin.
+ */
+class ContinuousAngleTracker {
+    private var continuousTarget: Float = 0f
+    private var anchored: Boolean = false
+
+    fun update(headingDeg: Float?): Float {
+        if (headingDeg == null || !headingDeg.isFinite()) {
+            anchored = false
+            continuousTarget = 0f
+            return 0f
+        }
+        if (!anchored) {
+            continuousTarget = headingDeg
+            anchored = true
+        } else {
+            val delta = HeadingMath.shortestAngularDelta(continuousTarget.toDouble(), headingDeg.toDouble())
+            continuousTarget += delta.toFloat()
+        }
+        return continuousTarget
+    }
+}
