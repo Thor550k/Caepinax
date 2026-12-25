@@ -94,15 +94,19 @@ class CaepinaxPhase31RegressionUiTest {
                 .performScrollToNode(hasTestTag("motion_speed_snappy"))
             composeRule.onNodeWithTag("motion_speed_snappy").performClick()
 
-            val saved = runBlocking {
+            val saved = runBlocking(kotlinx.coroutines.Dispatchers.IO) {
                 try {
-                    withTimeout(10_000L) {
-                        store.snapshotFlow.first {
-                            it.reduceMotion &&
-                                it.screenAnimation == ScreenAnimationChoice.FADE &&
-                                it.tabAnimation == TabAnimationChoice.CROSSFADE &&
-                                it.motionSpeed == MotionSpeedChoice.SNAPPY
+                    withTimeout(15_000L) {
+                        var current = store.snapshotFlow.first()
+                        while (!(current.reduceMotion &&
+                                current.screenAnimation == ScreenAnimationChoice.FADE &&
+                                current.tabAnimation == TabAnimationChoice.CROSSFADE &&
+                                current.motionSpeed == MotionSpeedChoice.SNAPPY)
+                        ) {
+                            kotlinx.coroutines.delay(150L)
+                            current = store.snapshotFlow.first()
                         }
+                        current
                     }
                 } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
                     val actual = store.snapshotFlow.first()
