@@ -11,19 +11,20 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -32,16 +33,43 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.caelivern.caepinax.core.designsystem.components.CaepinaxOptionButton
+import com.caelivern.caepinax.core.designsystem.icons.CartoGlyph
+import com.caelivern.caepinax.core.designsystem.icons.CartoSymbol
+import com.caelivern.caepinax.core.designsystem.icons.NexusIconBadge
+import com.caelivern.caepinax.core.designsystem.surface.CaepinaxSurfaceDefaults
+import com.caelivern.caepinax.core.designsystem.surface.caepinaxCanvas
+import com.caelivern.caepinax.core.designsystem.surface.caepinaxMapHudSurface
+import com.caelivern.caepinax.core.designsystem.theme.CaepinaxPreferencesStore
+import com.caelivern.caepinax.core.designsystem.theme.LocalCaepinaxCoordFormat
+import com.caelivern.caepinax.core.designsystem.theme.LocalCaepinaxMotion
+import com.caelivern.caepinax.core.designsystem.theme.LocalCaepinaxTheme
+import com.caelivern.caepinax.core.designsystem.theme.LocalCaepinaxUnits
+import com.caelivern.caepinax.core.designsystem.theme.SafeFontScope
+import com.caelivern.caepinax.core.designsystem.theme.SurfaceMode
+import com.caelivern.caepinax.core.designsystem.theme.UnitSystem
+import com.caelivern.caepinax.core.designsystem.theme.colorFromHex
+import com.caelivern.caepinax.core.designsystem.typography.tabularTelemetryStyle
+import com.caelivern.caepinax.core.location.CoordinateFormatterRegistry
 import com.caelivern.caepinax.core.location.LocationPresentation
 import com.caelivern.caepinax.core.location.LocationState
 import com.caelivern.caepinax.core.location.UnitFormatter
+import com.caelivern.caepinax.core.location.displaySampleOrNull
+import com.caelivern.caepinax.core.map.MapOverlayMapper
+import com.caelivern.caepinax.core.map.MapReadinessState
+import com.caelivern.caepinax.core.map.MapStyleTheme
+import com.caelivern.caepinax.core.map.MapViewportContract
+import com.caelivern.caepinax.core.map.MapViewportController
+import com.caelivern.caepinax.core.navigation.DirectNavigationCalculator
 import com.caelivern.caepinax.core.navigation.DirectNavigationState
 import com.caelivern.caepinax.core.navigation.NavigationLocationTrust
+import com.caelivern.caepinax.core.waypoints.model.Waypoint
 import com.caelivern.caepinax.feature.compass.LocalCaepinaxCompass
 import com.caelivern.caepinax.feature.compass.LocalCaepinaxHeadingPreference
 import com.caelivern.caepinax.feature.compass.MapHeadingHudPill
@@ -50,29 +78,14 @@ import com.caelivern.caepinax.feature.location.GpsTelemetryDialog
 import com.caelivern.caepinax.feature.location.LocalCaepinaxLocation
 import com.caelivern.caepinax.feature.location.LocalCaepinaxLocationActions
 import com.caelivern.caepinax.feature.location.statusToneColor
-import com.caelivern.caepinax.core.designsystem.icons.CartoGlyph
-import com.caelivern.caepinax.core.designsystem.icons.CartoSymbol
-import com.caelivern.caepinax.core.designsystem.surface.CaepinaxSurfaceDefaults
-import com.caelivern.caepinax.core.designsystem.surface.caepinaxCanvas
-import com.caelivern.caepinax.core.designsystem.surface.caepinaxMapHudSurface
-import com.caelivern.caepinax.core.designsystem.theme.CaepinaxPreferencesStore
-import com.caelivern.caepinax.core.designsystem.theme.LocalCaepinaxCoordFormat
-import com.caelivern.caepinax.core.designsystem.theme.LocalCaepinaxTheme
-import com.caelivern.caepinax.core.designsystem.theme.LocalCaepinaxUnits
-import com.caelivern.caepinax.core.designsystem.theme.SafeFontScope
-import com.caelivern.caepinax.core.designsystem.theme.UnitSystem
-import com.caelivern.caepinax.core.designsystem.typography.tabularTelemetryStyle
+import com.caelivern.caepinax.feature.waypoints.toCartoSymbol
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 /**
- * Phase 1 Map Shell.
- *
- * Renders the map-first cartographic graticule canvas, floating HUD architecture,
- * toggleable Immersive Map Mode (retaining essential GPS/heading indicators and explicit
- * Show Controls restore pill), and calm zero-network/zero-permission cold-start posture.
- *
- * Production MapLibre Native rendering and offline PMTiles integration are deferred
- * to Phase 5a (isolated prototype) and Phase 5b.
+ * Primary Map Screen backed by MapLibre Native OpenGL ES behind [MapViewportContract],
+ * with graceful fallback to [CartographicGraticuleCanvas] whenever native rendering is
+ * unavailable or fails to initialize.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -87,18 +100,61 @@ fun MapPhase1Screen(
     bottomBarClearanceDp: Int,
     modifier: Modifier = Modifier,
     navigationState: DirectNavigationState = DirectNavigationState.Inactive,
-    onClearDestination: () -> Unit = {}
+    onClearDestination: () -> Unit = {},
+    waypoints: List<Waypoint> = emptyList(),
+    onSetActiveDestination: (String?) -> Unit = {},
+    viewportContract: MapViewportContract? = null,
+    arrivalProximityMeters: Int = 25
 ) {
     val tokens = LocalCaepinaxTheme.current
     val unitSystem = LocalCaepinaxUnits.current
     val coordFormat = LocalCaepinaxCoordFormat.current
+    val motion = LocalCaepinaxMotion.current
     val scope = rememberCoroutineScope()
     val locationState = LocalCaepinaxLocation.current
     val locationActions = LocalCaepinaxLocationActions.current
+    val compassState = LocalCaepinaxCompass.current
+    val headingPref = LocalCaepinaxHeadingPreference.current
+    val rendererMode = LocalCaepinaxMapRendererMode.current
+
+    val fallbackController = remember { MapViewportController() }
+    val controller = viewportContract ?: fallbackController
+    val viewportState by controller.state.collectAsState()
+
+    val styleTheme = when (tokens.surfaceMode) {
+        SurfaceMode.AMOLED_BLACK -> MapStyleTheme.AMOLED_DARK
+        SurfaceMode.SMOKY_SLATE -> MapStyleTheme.SMOKY_SLATE
+        SurfaceMode.HIGH_CONTRAST_LIGHT -> MapStyleTheme.HIGH_CONTRAST_LIGHT
+    }
+    LaunchedEffect(styleTheme) {
+        controller.setStyleTheme(styleTheme)
+    }
+
+    val overlaySnapshot = remember(
+        waypoints,
+        locationState,
+        navigationState,
+        viewportState.durable.selectedWaypointId
+    ) {
+        MapOverlayMapper.build(
+            waypoints = waypoints,
+            locationState = locationState,
+            navigationState = navigationState,
+            selectedWaypointId = viewportState.durable.selectedWaypointId
+        )
+    }
+
+    val selectedWaypoint = remember(viewportState.durable.selectedWaypointId, waypoints) {
+        viewportState.durable.selectedWaypointId?.let { id -> waypoints.firstOrNull { it.id == id } }
+    }
+
     var showGpsDetail by rememberSaveable { mutableStateOf(false) }
     val locationTone = LocationPresentation.status(locationState, unitSystem).tone
     val locateTint = statusToneColor(locationTone, tokens)
     val telemetryView = LocationPresentation.telemetry(locationState, unitSystem, coordFormat)
+    val userPoint = locationState.displaySampleOrNull()?.point
+    val useFallback = rendererMode == MapRendererMode.SIMULATED_FALLBACK ||
+        viewportState.transient.readiness is MapReadinessState.Fallback
 
     if (showGpsDetail) {
         GpsTelemetryDialog(
@@ -115,8 +171,21 @@ fun MapPhase1Screen(
             .caepinaxCanvas()
             .testTag("map_screen")
     ) {
-        // Offline graticule fallback canvas (replaces blank screen when zero regions are downloaded)
-        CartographicGraticuleCanvas(modifier = Modifier.fillMaxSize())
+        if (useFallback) {
+            CartographicGraticuleCanvas(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("map_fallback_canvas")
+            )
+        } else {
+            MapLibreViewportView(
+                viewportContract = controller,
+                overlaySnapshot = overlaySnapshot,
+                styleTheme = styleTheme,
+                reduceMotion = motion.reduceMotion,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
 
         // Top Floating HUD
         Column(
@@ -128,7 +197,6 @@ fun MapPhase1Screen(
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             if (!immersiveMode) {
-                // Non-intrusive floating search & layers pill
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -161,7 +229,7 @@ fun MapPhase1Screen(
                 }
             }
 
-            // Essential Telemetry Row — RETAINED in both Standard and Immersive Map Modes
+            // Essential Telemetry Row — retained in both Standard and Immersive Map Modes
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -175,16 +243,15 @@ fun MapPhase1Screen(
                     modifier = Modifier.testTag("map_gps_status_pill")
                 )
 
-                // Compact Map Heading Pill (retained in both Standard and Immersive Modes)
                 MapHeadingHudPill(
-                    compassState = LocalCaepinaxCompass.current,
-                    preference = LocalCaepinaxHeadingPreference.current,
+                    compassState = compassState,
+                    preference = headingPref,
                     onClick = onOpenCompass,
                     modifier = Modifier.testTag("map_heading_pill")
                 )
             }
 
-            // Calm, non-blocking First-Launch Cold-Start Readiness Card (hidden in Immersive Mode)
+            // Active Waypoint Banner
             if (navigationState is DirectNavigationState.Active) {
                 val dist = UnitFormatter.formatDistance(navigationState.distanceMeters, unitSystem) ?: "—"
                 val brg = UnitFormatter.formatBearingDegrees(navigationState.displayBearingDeg?.toFloat()) ?: "—"
@@ -193,7 +260,9 @@ fun MapPhase1Screen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .caepinaxMapHudSurface(shape = CaepinaxSurfaceDefaults.HudShape, active = true)
-                            .clickable(role = Role.Button) { onOpenCompass() }
+                            .clickable(role = Role.Button) {
+                                controller.focusOnWaypoint(navigationState.waypoint)
+                            }
                             .padding(horizontal = 12.dp, vertical = 8.dp)
                             .testTag("map_active_waypoint_banner"),
                         verticalAlignment = Alignment.CenterVertically,
@@ -255,14 +324,12 @@ fun MapPhase1Screen(
                         color = tokens.accentHeading
                     )
                     Text(
-                        text = "No account, internet connection, or location permission is required to use Caepinax. GPS works offline using your device's own GNSS receiver and is only used while the app is open. Map rendering arrives in a later phase.",
+                        text = "No account, internet connection, or location permission is required. MapLibre Native renders offline cartographic data locally using a synthetic demonstration fixture.",
                         fontSize = 13.sp,
                         lineHeight = 18.sp,
                         color = tokens.secondaryInk
                     )
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         if (locationState is LocationState.PermissionDenied) {
                             CaepinaxOptionButton(
                                 text = "Enable GPS",
@@ -277,6 +344,40 @@ fun MapPhase1Screen(
                             onClick = {
                                 scope.launch { preferencesStore.setColdStartBannerDismissed(true) }
                             }
+                        )
+                    }
+                }
+            }
+
+            // Status / Data Disclosure Pill
+            if (!immersiveMode) {
+                val readiness = viewportState.transient.readiness
+                val label = when {
+                    useFallback -> "Fallback Grid · Renderer Unavailable"
+                    readiness is MapReadinessState.Ready && readiness.firstFrameRendered -> "DEMO DATA · Synthetic Offline Fixture"
+                    else -> "Loading offline map…"
+                }
+                val tag = when {
+                    useFallback -> "map_fallback_badge"
+                    readiness is MapReadinessState.Ready && readiness.firstFrameRendered -> "map_renderer_ready"
+                    else -> "map_loading_badge"
+                }
+                SafeFontScope {
+                    Row(
+                        modifier = Modifier
+                            .caepinaxMapHudSurface(shape = CaepinaxSurfaceDefaults.PillShape)
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                            .testTag(tag),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = label,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (useFallback) tokens.telemetryWarning else tokens.secondaryInk,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -310,7 +411,8 @@ fun MapPhase1Screen(
                     MapControlSlot(
                         symbol = CartoSymbol.Plus,
                         tint = tokens.primaryInk,
-                        onClick = { /* Bound to MapViewportContract in Phase 5b */ }
+                        onClick = { controller.zoomIn(animate = !motion.reduceMotion) },
+                        modifier = Modifier.testTag("map_zoom_in")
                     )
                     HorizontalDivider(
                         modifier = Modifier.width(34.dp),
@@ -319,15 +421,45 @@ fun MapPhase1Screen(
                     MapControlSlot(
                         symbol = CartoSymbol.Minus,
                         tint = tokens.primaryInk,
-                        onClick = { /* Bound to MapViewportContract in Phase 5b */ }
+                        onClick = { controller.zoomOut(animate = !motion.reduceMotion) },
+                        modifier = Modifier.testTag("map_zoom_out")
                     )
+                    HorizontalDivider(
+                        modifier = Modifier.width(34.dp),
+                        color = tokens.secondaryInk.copy(alpha = 0.22f)
+                    )
+                    val bearingDeg = viewportState.durable.camera.bearingDegrees.roundToInt()
+                    Box(
+                        modifier = Modifier
+                            .size(52.dp)
+                            .clickable(role = Role.Button) {
+                                controller.resetNorth(animate = !motion.reduceMotion)
+                            }
+                            .testTag("map_reset_north")
+                            .semantics {
+                                contentDescription = "Reset map to North ($bearingDeg degrees)"
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = if (bearingDeg == 0) "N" else "$bearingDeg°",
+                            style = tabularTelemetryStyle(fontSizeSp = 13f, fontWeight = FontWeight.Bold),
+                            color = if (bearingDeg == 0) tokens.accentText else tokens.primaryInk
+                        )
+                    }
                 }
 
                 Box(
                     modifier = Modifier
                         .size(52.dp)
                         .caepinaxMapHudSurface(shape = CaepinaxSurfaceDefaults.HudShape)
-                        .clickable(role = Role.Button) { showGpsDetail = true }
+                        .clickable(role = Role.Button) {
+                            if (userPoint != null) {
+                                controller.recenterOnLocation(userPoint, animate = !motion.reduceMotion)
+                            } else {
+                                showGpsDetail = true
+                            }
+                        }
                         .testTag("map_locate_button"),
                     contentAlignment = Alignment.Center
                 ) {
@@ -340,33 +472,131 @@ fun MapPhase1Screen(
                 }
             }
 
-            // Bottom-Left Scale & Coordinate Readout Pill
-            SafeFontScope {
-                Column(
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .navigationBarsPadding()
-                        .padding(start = 12.dp, bottom = (bottomBarClearanceDp + 12).dp)
-                        .caepinaxMapHudSurface(shape = CaepinaxSurfaceDefaults.CardShape)
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    Text(
-                        text = if (unitSystem == UnitSystem.METRIC) "Scale · Metric (km / m)" else "Scale · Imperial (mi / ft)",
-                        style = tabularTelemetryStyle(fontSizeSp = 11f, fontWeight = FontWeight.SemiBold),
-                        color = tokens.accentText
-                    )
-                    Text(
-                        text = telemetryView.coordinate?.let { "${telemetryView.qualifier ?: ""} · $it" }
-                            ?: "No position fix",
-                        style = tabularTelemetryStyle(fontSizeSp = 11f),
-                        color = tokens.secondaryInk,
-                        modifier = Modifier.testTag("map_coordinate_readout")
-                    )
+            // Bottom-Left: Waypoint Inspector OR Scale & Coordinate Readout Pill
+            if (selectedWaypoint != null) {
+                val activeId = (navigationState as? DirectNavigationState.Active)?.waypoint?.id
+                val isActive = selectedWaypoint.id == activeId
+                val wpNav = DirectNavigationCalculator.compute(
+                    activeWaypoint = selectedWaypoint,
+                    locationState = locationState,
+                    compassState = compassState,
+                    headingPreference = headingPref,
+                    arrivalProximityMeters = arrivalProximityMeters
+                ) as? DirectNavigationState.Active
+                val distText = wpNav?.distanceMeters?.let { UnitFormatter.formatDistance(it, unitSystem) } ?: "—"
+                val brgText = wpNav?.displayBearingDeg?.let { UnitFormatter.formatBearingDegrees(it.toFloat()) } ?: "—"
+
+                SafeFontScope {
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .navigationBarsPadding()
+                            .padding(start = 12.dp, end = 76.dp, bottom = (bottomBarClearanceDp + 12).dp)
+                            .fillMaxWidth()
+                            .caepinaxMapHudSurface(shape = CaepinaxSurfaceDefaults.HudShape, active = isActive)
+                            .padding(12.dp)
+                            .testTag("map_waypoint_inspector"),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            NexusIconBadge(
+                                symbol = selectedWaypoint.icon.toCartoSymbol(),
+                                accentColor = colorFromHex(selectedWaypoint.color.hex),
+                                tint = tokens.primaryInk,
+                                badgeSize = 36.dp,
+                                iconSize = 18.dp
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = selectedWaypoint.name,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = tokens.accentHeading,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = CoordinateFormatterRegistry.Default.format(selectedWaypoint.point, coordFormat).combined,
+                                    style = tabularTelemetryStyle(fontSizeSp = 11f),
+                                    color = tokens.accentText
+                                )
+                            }
+                        }
+                        Text(
+                            text = "${selectedWaypoint.provenance.displayLabel} · Direct: $distText · $brgText",
+                            style = tabularTelemetryStyle(fontSizeSp = 11f),
+                            color = tokens.secondaryInk
+                        )
+                        if (selectedWaypoint.notes.isNotBlank()) {
+                            Text(
+                                text = selectedWaypoint.notes,
+                                fontSize = 12.sp,
+                                color = tokens.secondaryInk,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Text(
+                            text = DirectNavigationCalculator.STRAIGHT_LINE_DISCLAIMER,
+                            fontSize = 10.sp,
+                            lineHeight = 13.sp,
+                            color = tokens.secondaryInk
+                        )
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            CaepinaxOptionButton(
+                                text = if (isActive) "Stop" else "Navigate",
+                                selected = isActive,
+                                onClick = {
+                                    onSetActiveDestination(if (isActive) null else selectedWaypoint.id)
+                                },
+                                modifier = Modifier.testTag("map_inspector_navigate")
+                            )
+                            CaepinaxOptionButton(
+                                text = "Center",
+                                onClick = {
+                                    controller.focusOnWaypoint(selectedWaypoint, animate = !motion.reduceMotion)
+                                }
+                            )
+                            CaepinaxOptionButton(
+                                text = "Close",
+                                onClick = { controller.clearSelectedWaypoint() },
+                                modifier = Modifier.testTag("map_inspector_close")
+                            )
+                        }
+                    }
+                }
+            } else {
+                SafeFontScope {
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .navigationBarsPadding()
+                            .padding(start = 12.dp, bottom = (bottomBarClearanceDp + 12).dp)
+                            .caepinaxMapHudSurface(shape = CaepinaxSurfaceDefaults.CardShape)
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        val zText = "%.1f".format(viewportState.durable.camera.zoom)
+                        Text(
+                            text = if (unitSystem == UnitSystem.METRIC) "Scale · Metric · Z$zText" else "Scale · Imperial · Z$zText",
+                            style = tabularTelemetryStyle(fontSizeSp = 11f, fontWeight = FontWeight.SemiBold),
+                            color = tokens.accentText
+                        )
+                        Text(
+                            text = telemetryView.coordinate?.let { "${telemetryView.qualifier ?: ""} · $it" }
+                                ?: "No position fix",
+                            style = tabularTelemetryStyle(fontSizeSp = 11f),
+                            color = tokens.secondaryInk,
+                            modifier = Modifier.testTag("map_coordinate_readout")
+                        )
+                    }
                 }
             }
         } else {
-            // Immersive Mode: Retain compact Recenter indicator + intuitive Show Controls restore pill
+            // Immersive Mode: retain compact locate button + Show Controls restore pill
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
@@ -374,7 +604,13 @@ fun MapPhase1Screen(
                     .padding(end = 12.dp, bottom = 74.dp)
                     .size(48.dp)
                     .caepinaxMapHudSurface(shape = CaepinaxSurfaceDefaults.HudShape)
-                    .clickable(role = Role.Button) { showGpsDetail = true }
+                    .clickable(role = Role.Button) {
+                        if (userPoint != null) {
+                            controller.recenterOnLocation(userPoint, animate = !motion.reduceMotion)
+                        } else {
+                            showGpsDetail = true
+                        }
+                    }
                     .testTag("map_locate_button_immersive"),
                 contentAlignment = Alignment.Center
             ) {
@@ -440,7 +676,7 @@ private fun MapControlSlot(
 }
 
 @Composable
-private fun CartographicGraticuleCanvas(modifier: Modifier = Modifier) {
+fun CartographicGraticuleCanvas(modifier: Modifier = Modifier) {
     val tokens = LocalCaepinaxTheme.current
     val gridLineColor = if (tokens.isLight) {
         tokens.accentText.copy(alpha = 0.14f)

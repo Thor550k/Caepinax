@@ -1,0 +1,119 @@
+{
+  "version": 8,
+  "name": "Caepinax Smoky Slate Offline Demo",
+  "glyphs": "asset://map/glyphs/{fontstack}/{range}.pbf",
+  "sources": {
+    "demo_basin": {
+      "type": "geojson",
+      "data": "asset://map/demo_basin.geojson"
+    }
+  },
+  "layers": [
+    { "id": "bg", "type": "background", "paint": { "background-color": "#12161C" } },
+    {
+      "id": "demo-forest",
+      "type": "fill",
+      "source": "demo_basin",
+      "filter": ["==", ["get", "subtype"], "forest"],
+      "paint": { "fill-color": "#182420", "fill-opacity": 0.95 }
+    },
+    {
+      "id": "demo-meadow",
+      "type": "fill",
+      "source": "demo_basin",
+      "filter": ["==", ["get", "subtype"], "meadow"],
+      "paint": { "fill-color": "#1F3026", "fill-opacity": 0.9 }
+    },
+    {
+      "id": "demo-contour",
+      "type": "line",
+      "source": "demo_basin",
+      "filter": ["==", ["get", "kind"], "contour_zone"],
+      "paint": { "line-color": "#3C5E78", "line-width": 1.0, "line-opacity": 0.6 }
+    },
+    {
+      "id": "demo-graticule",
+      "type": "line",
+      "source": "demo_basin",
+      "filter": ["==", ["get", "kind"], "graticule"],
+      "paint": { "line-color": "#6FCBFF", "line-width": 0.7, "line-opacity": 0.18 }
+    },
+    {
+      "id": "demo-water",
+      "type": "fill",
+      "source": "demo_basin",
+      "filter": ["==", ["get", "kind"], "water"],
+      "paint": { "fill-color": "#164669", "fill-outline-color": "#6FCBFF" }
+    },
+    {
+      "id": "demo-waterway",
+      "type": "line",
+      "source": "demo_basin",
+      "filter": ["==", ["get", "kind"], "waterway"],
+      "paint": { "line-color": "#6FCBFF", "line-width": 2.0, "line-opacity": 0.9 }
+    },
+    {
+      "id": "demo-road",
+      "type": "line",
+      "source": "demo_basin",
+      "filter": ["==", ["get", "kind"], "road"],
+      "layout": { "line-cap": "round", "line-join": "round" },
+      "paint": { "line-color": "#647587", "line-width": 3.5 }
+    },
+    {
+      "id": "demo-trail",
+      "type": "line",
+      "source": "demo_basin",
+      "filter": ["==", ["get", "kind"], "trail"],
+      "layout": { "line-cap": "round", "line-join": "round" },
+      "paint": { "line-color": "#F2B84B", "line-width": 2.0, "line-dasharray": [2.2, 1.8] }
+    },
+    {
+      "id": "demo-landmark-dot",
+      "type": "circle",
+      "source": "demo_basin",
+      "filter": ["==", ["get", "kind"], "landmark"],
+      "paint": {
+        "circle-radius": 4.5,
+        "circle-color": "#6FCBFF",
+        "circle-stroke-color": "#12161C",
+        "circle-stroke-width": 1.5
+      }
+    },
+    {
+      "id": "demo-landmark-label",
+      "type": "symbol",
+      "source": "demo_basin",
+      "filter": ["==", ["get", "kind"], "landmark"],
+      "layout": {
+        "text-field": ["get", "name"],
+        "text-font": ["Inter Regular"],
+        "text-size": 12,
+        "text-offset": [0, 1.2],
+        "text-anchor": "top"
+      },
+      "paint": {
+        "text-color": "#EAF2FA",
+        "text-halo-color": "#12161C",
+        "text-halo-width": 1.6
+      }
+    },
+    {
+      "id": "demo-area-label",
+      "type": "symbol",
+      "source": "demo_basin",
+      "filter": ["in", ["get", "kind"], ["literal", ["water", "road", "trail"]]],
+      "layout": {
+        "text-field": ["get", "name"],
+        "text-font": ["Inter Regular"],
+        "text-size": 11,
+        "symbol-placement": "point"
+      },
+      "paint": {
+        "text-color": "#A7C8E2",
+        "text-halo-color": "#12161C",
+        "text-halo-width": 1.4
+      }
+    }
+  ]
+}

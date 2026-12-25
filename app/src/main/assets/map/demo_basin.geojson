@@ -1,0 +1,137 @@
+{
+  "type": "FeatureCollection",
+  "name": "caepinax_synthetic_demo_basin",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": { "kind": "landcover", "subtype": "forest", "name": "Demo Pine Basin", "demo_fixture": true },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [-119.5750, 37.8400], [-119.5000, 37.8400], [-119.5000, 37.8900], [-119.5750, 37.8900], [-119.5750, 37.8400]
+        ]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": { "kind": "landcover", "subtype": "meadow", "name": "Demo Alpine Meadow", "demo_fixture": true },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [-119.5520, 37.8570], [-119.5320, 37.8555], [-119.5260, 37.8685], [-119.5430, 37.8730], [-119.5560, 37.8650], [-119.5520, 37.8570]
+        ]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": { "kind": "contour_zone", "ele_m": 2500, "demo_fixture": true },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [-119.5630, 37.8520], [-119.5140, 37.8500], [-119.5120, 37.8800], [-119.5610, 37.8820], [-119.5630, 37.8520]
+        ]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": { "kind": "water", "name": "Demo Mirror Tarn", "demo_fixture": true },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [-119.5415, 37.8645], [-119.5365, 37.8625], [-119.5330, 37.8650], [-119.5345, 37.8690], [-119.5400, 37.8685], [-119.5415, 37.8645]
+        ]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": { "kind": "waterway", "name": "Demo Cascade Creek", "demo_fixture": true },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [-119.5680, 37.8840], [-119.5550, 37.8760], [-119.5450, 37.8700], [-119.5390, 37.8675],
+          [-119.5340, 37.8640], [-119.5240, 37.8570], [-119.5120, 37.8480], [-119.5030, 37.8430]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": { "kind": "road", "name": "Demo Forest Road 01", "demo_fixture": true },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [-119.5740, 37.8460], [-119.5580, 37.8510], [-119.5450, 37.8545], [-119.5310, 37.8540], [-119.5160, 37.8585], [-119.5010, 37.8620]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": { "kind": "trail", "name": "Demo North Ridge Trail", "demo_fixture": true },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [-119.5450, 37.8545], [-119.5460, 37.8610], [-119.5430, 37.8695], [-119.5360, 37.8760], [-119.5260, 37.8795], [-119.5180, 37.8835]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": { "kind": "trail", "name": "Demo Creek Loop", "demo_fixture": true },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [-119.5450, 37.8545], [-119.5350, 37.8590], [-119.5290, 37.8640], [-119.5310, 37.8710], [-119.5380, 37.8715], [-119.5430, 37.8695]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": { "kind": "graticule", "demo_fixture": true },
+      "geometry": { "type": "LineString", "coordinates": [[-119.5750, 37.8500], [-119.5000, 37.8500]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "kind": "graticule", "demo_fixture": true },
+      "geometry": { "type": "LineString", "coordinates": [[-119.5750, 37.8650], [-119.5000, 37.8650]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "kind": "graticule", "demo_fixture": true },
+      "geometry": { "type": "LineString", "coordinates": [[-119.5750, 37.8800], [-119.5000, 37.8800]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "kind": "graticule", "demo_fixture": true },
+      "geometry": { "type": "LineString", "coordinates": [[-119.5600, 37.8400], [-119.5600, 37.8900]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "kind": "graticule", "demo_fixture": true },
+      "geometry": { "type": "LineString", "coordinates": [[-119.5400, 37.8400], [-119.5400, 37.8900]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "kind": "graticule", "demo_fixture": true },
+      "geometry": { "type": "LineString", "coordinates": [[-119.5200, 37.8400], [-119.5200, 37.8900]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "kind": "landmark", "name": "Demo Summit Point", "ele_m": 2840, "demo_fixture": true },
+      "geometry": { "type": "Point", "coordinates": [-119.5180, 37.8835] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "kind": "landmark", "name": "Demo Trailhead", "ele_m": 2410, "demo_fixture": true },
+      "geometry": { "type": "Point", "coordinates": [-119.5450, 37.8545] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "kind": "landmark", "name": "Demo Basin Camp", "ele_m": 2520, "demo_fixture": true },
+      "geometry": { "type": "Point", "coordinates": [-119.5383, 37.8651] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "kind": "landmark", "name": "Demo Spring", "ele_m": 2565, "demo_fixture": true },
+      "geometry": { "type": "Point", "coordinates": [-119.5310, 37.8710] }
+    }
+  ]
+}

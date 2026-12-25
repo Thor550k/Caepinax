@@ -96,6 +96,8 @@ class BackupRulesAndArchitectureTest {
             "import com.caelivern.caepinax.core.orientation",
             "import com.caelivern.caepinax.core.waypoints",
             "import com.caelivern.caepinax.core.navigation",
+            "import com.caelivern.caepinax.core.map",
+            "import org.maplibre",
             "import com.caelivern.caepinax.feature."
         )
         val violations = mutableListOf<String>()
@@ -111,7 +113,37 @@ class BackupRulesAndArchitectureTest {
             }
 
         assertTrue(
-            "core/designsystem must not import from core/location, core/orientation, or feature/*, found:\n${violations.joinToString("\n")}",
+            "core/designsystem must not import from core/location, core/orientation, core/map, org.maplibre, or feature/*, found:\n${violations.joinToString("\n")}",
+            violations.isEmpty()
+        )
+    }
+
+    @Test
+    fun domainCorePackagesHaveZeroDirectMapLibreImports() {
+        val corePackages = listOf(
+            "src/main/java/com/caelivern/caepinax/core/waypoints",
+            "src/main/java/com/caelivern/caepinax/core/navigation",
+            "src/main/java/com/caelivern/caepinax/core/location",
+            "src/main/java/com/caelivern/caepinax/core/orientation",
+            "src/main/java/com/caelivern/caepinax/core/map"
+        )
+        val violations = mutableListOf<String>()
+        val appDir = resolveAppDir()
+        for (rel in corePackages) {
+            val dir = File(appDir, rel)
+            if (!dir.isDirectory) continue
+            dir.walkTopDown()
+                .filter { it.isFile && it.extension == "kt" }
+                .forEach { file ->
+                    file.readLines().forEachIndexed { index, line ->
+                        if (line.trimStart().startsWith("import org.maplibre")) {
+                            violations += "$rel/${file.name}:${index + 1}: $line"
+                        }
+                    }
+                }
+        }
+        assertTrue(
+            "Core domain packages must remain renderer-independent (zero org.maplibre imports), found:\n${violations.joinToString("\n")}",
             violations.isEmpty()
         )
     }

@@ -1,0 +1,119 @@
+{
+  "version": 8,
+  "name": "Caepinax High-Contrast Light Offline Demo",
+  "glyphs": "asset://map/glyphs/{fontstack}/{range}.pbf",
+  "sources": {
+    "demo_basin": {
+      "type": "geojson",
+      "data": "asset://map/demo_basin.geojson"
+    }
+  },
+  "layers": [
+    { "id": "bg", "type": "background", "paint": { "background-color": "#F4F7FA" } },
+    {
+      "id": "demo-forest",
+      "type": "fill",
+      "source": "demo_basin",
+      "filter": ["==", ["get", "subtype"], "forest"],
+      "paint": { "fill-color": "#DCEAD8", "fill-opacity": 0.95 }
+    },
+    {
+      "id": "demo-meadow",
+      "type": "fill",
+      "source": "demo_basin",
+      "filter": ["==", ["get", "subtype"], "meadow"],
+      "paint": { "fill-color": "#CFE5C8", "fill-opacity": 0.95 }
+    },
+    {
+      "id": "demo-contour",
+      "type": "line",
+      "source": "demo_basin",
+      "filter": ["==", ["get", "kind"], "contour_zone"],
+      "paint": { "line-color": "#8EA8BE", "line-width": 1.1, "line-opacity": 0.7 }
+    },
+    {
+      "id": "demo-graticule",
+      "type": "line",
+      "source": "demo_basin",
+      "filter": ["==", ["get", "kind"], "graticule"],
+      "paint": { "line-color": "#1E5B85", "line-width": 0.7, "line-opacity": 0.16 }
+    },
+    {
+      "id": "demo-water",
+      "type": "fill",
+      "source": "demo_basin",
+      "filter": ["==", ["get", "kind"], "water"],
+      "paint": { "fill-color": "#9ACDF2", "fill-outline-color": "#1E6699" }
+    },
+    {
+      "id": "demo-waterway",
+      "type": "line",
+      "source": "demo_basin",
+      "filter": ["==", ["get", "kind"], "waterway"],
+      "paint": { "line-color": "#1E74B3", "line-width": 2.2, "line-opacity": 0.9 }
+    },
+    {
+      "id": "demo-road",
+      "type": "line",
+      "source": "demo_basin",
+      "filter": ["==", ["get", "kind"], "road"],
+      "layout": { "line-cap": "round", "line-join": "round" },
+      "paint": { "line-color": "#5C6873", "line-width": 3.5 }
+    },
+    {
+      "id": "demo-trail",
+      "type": "line",
+      "source": "demo_basin",
+      "filter": ["==", ["get", "kind"], "trail"],
+      "layout": { "line-cap": "round", "line-join": "round" },
+      "paint": { "line-color": "#9E5C00", "line-width": 2.2, "line-dasharray": [2.2, 1.8] }
+    },
+    {
+      "id": "demo-landmark-dot",
+      "type": "circle",
+      "source": "demo_basin",
+      "filter": ["==", ["get", "kind"], "landmark"],
+      "paint": {
+        "circle-radius": 4.5,
+        "circle-color": "#0E5A8A",
+        "circle-stroke-color": "#FFFFFF",
+        "circle-stroke-width": 1.6
+      }
+    },
+    {
+      "id": "demo-landmark-label",
+      "type": "symbol",
+      "source": "demo_basin",
+      "filter": ["==", ["get", "kind"], "landmark"],
+      "layout": {
+        "text-field": ["get", "name"],
+        "text-font": ["Inter Regular"],
+        "text-size": 12,
+        "text-offset": [0, 1.2],
+        "text-anchor": "top"
+      },
+      "paint": {
+        "text-color": "#111A24",
+        "text-halo-color": "#FFFFFF",
+        "text-halo-width": 1.8
+      }
+    },
+    {
+      "id": "demo-area-label",
+      "type": "symbol",
+      "source": "demo_basin",
+      "filter": ["in", ["get", "kind"], ["literal", ["water", "road", "trail"]]],
+      "layout": {
+        "text-field": ["get", "name"],
+        "text-font": ["Inter Regular"],
+        "text-size": 11,
+        "symbol-placement": "point"
+      },
+      "paint": {
+        "text-color": "#2A4761",
+        "text-halo-color": "#FFFFFF",
+        "text-halo-width": 1.6
+      }
+    }
+  ]
+}

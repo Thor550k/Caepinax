@@ -81,6 +81,7 @@ import com.caelivern.caepinax.feature.compass.LocalCaepinaxCompass
 import com.caelivern.caepinax.feature.compass.LocalCaepinaxHeadingPreference
 import com.caelivern.caepinax.feature.location.LocalCaepinaxLocation
 import com.caelivern.caepinax.feature.map.MapPhase1Screen
+import com.caelivern.caepinax.feature.map.MapViewportViewModel
 import com.caelivern.caepinax.feature.offline.OfflinePhase1Screen
 import com.caelivern.caepinax.feature.settings.SettingsScreen
 import com.caelivern.caepinax.feature.waypoints.WaypointsScreen
@@ -112,6 +113,9 @@ fun CaepinaxAppShell(
     }
     val waypointsViewModel: WaypointsViewModel = viewModel(
         factory = WaypointsViewModel.Factory(resolvedWaypointRepository, preferencesStore)
+    )
+    val mapViewportViewModel: MapViewportViewModel = viewModel(
+        factory = MapViewportViewModel.Factory
     )
     var selectedTabName by rememberSaveable { mutableStateOf(CaepinaxTab.MAP.name) }
     val selectedTab = runCatching { CaepinaxTab.valueOf(selectedTabName) }.getOrDefault(CaepinaxTab.MAP)
@@ -167,6 +171,7 @@ fun CaepinaxAppShell(
                 snapshot = snapshot,
                 preferencesStore = preferencesStore,
                 waypointsViewModel = waypointsViewModel,
+                mapViewportViewModel = mapViewportViewModel,
                 onImportedFontActivated = onImportedFontActivated,
                 stateHolder = stateHolder,
                 bottomContentPaddingDp = if (isLandscape) 16 else if (selectedTab == CaepinaxTab.MAP) 0 else 8,
@@ -231,6 +236,7 @@ private fun CaepinaxTabContent(
     snapshot: CaepinaxPreferencesSnapshot,
     preferencesStore: CaepinaxPreferencesStore,
     waypointsViewModel: WaypointsViewModel,
+    mapViewportViewModel: MapViewportViewModel,
     onImportedFontActivated: (String, FontFamily?) -> Unit,
     stateHolder: androidx.compose.runtime.saveable.SaveableStateHolder,
     bottomContentPaddingDp: Int,
@@ -297,7 +303,11 @@ private fun CaepinaxTabContent(
                         onOpenSettings = { onNavigateTab(CaepinaxTab.SETTINGS) },
                         bottomBarClearanceDp = mapBottomBarClearanceDp,
                         navigationState = navState,
-                        onClearDestination = { waypointsViewModel.setActiveDestination(null) }
+                        onClearDestination = { waypointsViewModel.setActiveDestination(null) },
+                        waypoints = wpState.allWaypoints,
+                        onSetActiveDestination = { id -> waypointsViewModel.setActiveDestination(id) },
+                        viewportContract = mapViewportViewModel,
+                        arrivalProximityMeters = snapshot.arrivalProximityMeters
                     )
                 }
 
