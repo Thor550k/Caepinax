@@ -48,6 +48,7 @@ class BackupRulesAndArchitectureTest {
             "file" to "typefaces-v1",
             "file" to CaepinaxPreferencesStore.PREFS_DATASTORE_RELATIVE_PATH,
             "sharedpref" to CaepinaxPreferencesStore.SPLASH_SYNC_PREFS_FILENAME,
+            "database" to ".",
             "cache" to "."
         )
         assertEquals(expected, excludes)
@@ -75,6 +76,7 @@ class BackupRulesAndArchitectureTest {
             "file" to "typefaces-v1",
             "file" to CaepinaxPreferencesStore.PREFS_DATASTORE_RELATIVE_PATH,
             "sharedpref" to CaepinaxPreferencesStore.SPLASH_SYNC_PREFS_FILENAME,
+            "database" to ".",
             "cache" to "."
         )
         val cloudExcludes = parseExcludes(cloudNodes.item(0) as Element)
@@ -92,6 +94,8 @@ class BackupRulesAndArchitectureTest {
         val forbiddenPrefixes = listOf(
             "import com.caelivern.caepinax.core.location",
             "import com.caelivern.caepinax.core.orientation",
+            "import com.caelivern.caepinax.core.waypoints",
+            "import com.caelivern.caepinax.core.navigation",
             "import com.caelivern.caepinax.feature."
         )
         val violations = mutableListOf<String>()
