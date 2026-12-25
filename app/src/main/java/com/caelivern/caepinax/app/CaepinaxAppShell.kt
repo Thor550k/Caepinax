@@ -51,12 +51,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.caelivern.caepinax.core.designsystem.icons.CartoGlyph
 import com.caelivern.caepinax.core.designsystem.icons.CartoSymbol
 import com.caelivern.caepinax.core.designsystem.surface.caepinaxCanvas
@@ -69,11 +71,15 @@ import com.caelivern.caepinax.core.designsystem.theme.LocalCaepinaxMotion
 import com.caelivern.caepinax.core.designsystem.theme.LocalCaepinaxTheme
 import com.caelivern.caepinax.core.designsystem.theme.SafeFontScope
 import com.caelivern.caepinax.core.designsystem.theme.TabAnimationChoice
+import com.caelivern.caepinax.core.waypoints.data.RoomWaypointRepository
+import com.caelivern.caepinax.core.waypoints.data.WaypointRepository
+import com.caelivern.caepinax.core.waypoints.data.local.CaepinaxDatabase
 import com.caelivern.caepinax.feature.compass.CompassScreen
 import com.caelivern.caepinax.feature.map.MapPhase1Screen
 import com.caelivern.caepinax.feature.offline.OfflinePhase1Screen
 import com.caelivern.caepinax.feature.settings.SettingsScreen
-import com.caelivern.caepinax.feature.waypoints.WaypointsPhase1Screen
+import com.caelivern.caepinax.feature.waypoints.WaypointsScreen
+import com.caelivern.caepinax.feature.waypoints.WaypointsViewModel
 
 enum class CaepinaxTab(
     val label: String,
@@ -92,8 +98,16 @@ fun CaepinaxAppShell(
     preferencesStore: CaepinaxPreferencesStore,
     onImportedFontActivated: (String, FontFamily?) -> Unit,
     modifier: Modifier = Modifier,
-    onActiveTabChanged: (CaepinaxTab) -> Unit = {}
+    onActiveTabChanged: (CaepinaxTab) -> Unit = {},
+    waypointRepository: WaypointRepository? = null
 ) {
+    val context = LocalContext.current
+    val resolvedWaypointRepository = remember(waypointRepository, context) {
+        waypointRepository ?: RoomWaypointRepository(CaepinaxDatabase.getInstance(context.applicationContext))
+    }
+    val waypointsViewModel: WaypointsViewModel = viewModel(
+        factory = WaypointsViewModel.Factory(resolvedWaypointRepository, preferencesStore)
+    )
     var selectedTabName by rememberSaveable { mutableStateOf(CaepinaxTab.MAP.name) }
     val selectedTab = runCatching { CaepinaxTab.valueOf(selectedTabName) }.getOrDefault(CaepinaxTab.MAP)
 
@@ -147,6 +161,7 @@ fun CaepinaxAppShell(
                 },
                 snapshot = snapshot,
                 preferencesStore = preferencesStore,
+                waypointsViewModel = waypointsViewModel,
                 onImportedFontActivated = onImportedFontActivated,
                 stateHolder = stateHolder,
                 bottomContentPaddingDp = if (isLandscape) 16 else if (selectedTab == CaepinaxTab.MAP) 0 else 8,
@@ -210,6 +225,7 @@ private fun CaepinaxTabContent(
     onNavigateTab: (CaepinaxTab) -> Unit,
     snapshot: CaepinaxPreferencesSnapshot,
     preferencesStore: CaepinaxPreferencesStore,
+    waypointsViewModel: WaypointsViewModel,
     onImportedFontActivated: (String, FontFamily?) -> Unit,
     stateHolder: androidx.compose.runtime.saveable.SaveableStateHolder,
     bottomContentPaddingDp: Int,
@@ -265,8 +281,10 @@ private fun CaepinaxTabContent(
                     bottomBarClearanceDp = mapBottomBarClearanceDp
                 )
 
-                CaepinaxTab.WAYPOINTS -> WaypointsPhase1Screen(
-                    bottomContentPaddingDp = bottomContentPaddingDp
+                CaepinaxTab.WAYPOINTS -> WaypointsScreen(
+                    viewModel = waypointsViewModel,
+                    bottomContentPaddingDp = bottomContentPaddingDp,
+                    onNavigateToCompass = { onNavigateTab(CaepinaxTab.COMPASS) }
                 )
 
                 CaepinaxTab.COMPASS -> CompassScreen(

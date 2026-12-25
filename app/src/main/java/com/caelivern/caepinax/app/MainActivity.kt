@@ -39,6 +39,8 @@ import com.caelivern.caepinax.core.location.LocationEvaluationConfig
 import com.caelivern.caepinax.core.location.LocationPermissionState
 import com.caelivern.caepinax.core.orientation.AndroidCompassController
 import com.caelivern.caepinax.core.orientation.DisplayRotation
+import com.caelivern.caepinax.core.waypoints.data.RoomWaypointRepository
+import com.caelivern.caepinax.core.waypoints.data.local.CaepinaxDatabase
 import com.caelivern.caepinax.feature.compass.LocalCaepinaxCompass
 import com.caelivern.caepinax.feature.compass.LocalCaepinaxHeadingPreference
 import com.caelivern.caepinax.feature.location.LocalCaepinaxLocation
@@ -95,6 +97,7 @@ class MainActivity : ComponentActivity() {
         compassController.setDisplayRotation(currentDisplayRotation())
 
         val preferencesStore = CaepinaxPreferencesStore.getInstance(applicationContext)
+        val waypointRepository = RoomWaypointRepository(CaepinaxDatabase.getInstance(applicationContext))
         val fontVault = FontVault(File(applicationContext.noBackupFilesDir, "typefaces-v1"))
         val locationActions = LocationActions(
             requestPermission = { requestLocationPermission() },
@@ -165,6 +168,7 @@ class MainActivity : ComponentActivity() {
                     CaepinaxAppShell(
                         snapshot = snapshot,
                         preferencesStore = preferencesStore,
+                        waypointRepository = waypointRepository,
                         onImportedFontActivated = { _, family ->
                             activeImportedFont = family
                         },

@@ -103,7 +103,10 @@ class CaepinaxPreferencesStore(
                 .coerceIn(ACCURACY_THRESHOLD_MIN_M, ACCURACY_THRESHOLD_MAX_M),
             liveFreshnessTimeoutSeconds = (prefs[KEY_FRESHNESS_TIMEOUT] ?: 15)
                 .coerceIn(FRESHNESS_TIMEOUT_MIN_S, FRESHNESS_TIMEOUT_MAX_S),
-            headingReference = HeadingReferencePreference.fromStoredName(prefs[KEY_HEADING_REFERENCE])
+            headingReference = HeadingReferencePreference.fromStoredName(prefs[KEY_HEADING_REFERENCE]),
+            activeWaypointId = prefs[KEY_ACTIVE_WAYPOINT_ID]?.takeIf { it.isNotBlank() },
+            arrivalProximityMeters = (prefs[KEY_ARRIVAL_PROXIMITY_M] ?: ARRIVAL_PROXIMITY_DEFAULT_M)
+                .coerceIn(ARRIVAL_PROXIMITY_MIN_M, ARRIVAL_PROXIMITY_MAX_M)
         )
     }
 
@@ -193,6 +196,23 @@ class CaepinaxPreferencesStore(
 
     suspend fun setHeadingReference(reference: HeadingReferencePreference) {
         editDurably { it[KEY_HEADING_REFERENCE] = reference.storedName }
+    }
+
+    suspend fun setActiveWaypointId(waypointId: String?) {
+        editDurably { prefs ->
+            val trimmed = waypointId?.trim()?.takeIf { it.isNotEmpty() }
+            if (trimmed == null) {
+                prefs.remove(KEY_ACTIVE_WAYPOINT_ID)
+            } else {
+                prefs[KEY_ACTIVE_WAYPOINT_ID] = trimmed
+            }
+        }
+    }
+
+    suspend fun setArrivalProximityMeters(meters: Int) {
+        editDurably {
+            it[KEY_ARRIVAL_PROXIMITY_M] = meters.coerceIn(ARRIVAL_PROXIMITY_MIN_M, ARRIVAL_PROXIMITY_MAX_M)
+        }
     }
 
     suspend fun saveCustomSwatch(name: String, rawHex: String, existingId: String? = null): CustomSwatch {
@@ -422,6 +442,8 @@ class CaepinaxPreferencesStore(
         private val KEY_ACCURACY_THRESHOLD = intPreferencesKey("gps_accuracy_threshold_m")
         private val KEY_FRESHNESS_TIMEOUT = intPreferencesKey("gps_freshness_timeout_s")
         private val KEY_HEADING_REFERENCE = stringPreferencesKey("heading_reference")
+        private val KEY_ACTIVE_WAYPOINT_ID = stringPreferencesKey("active_waypoint_id")
+        private val KEY_ARRIVAL_PROXIMITY_M = intPreferencesKey("arrival_proximity_m")
 
         @Volatile
         private var instance: CaepinaxPreferencesStore? = null

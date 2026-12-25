@@ -142,6 +142,9 @@ const val ACCURACY_THRESHOLD_MIN_M = 10
 const val ACCURACY_THRESHOLD_MAX_M = 100
 const val FRESHNESS_TIMEOUT_MIN_S = 5
 const val FRESHNESS_TIMEOUT_MAX_S = 60
+const val ARRIVAL_PROXIMITY_MIN_M = 5
+const val ARRIVAL_PROXIMITY_MAX_M = 500
+const val ARRIVAL_PROXIMITY_DEFAULT_M = 25
 
 enum class GpsUpdateProfile(
     val storedName: String,
@@ -287,5 +290,7 @@ data class CaepinaxPreferencesSnapshot(
     val gpsUpdateProfile: GpsUpdateProfile = GpsUpdateProfile.BALANCED,
     val accuracyThresholdMeters: Int = 25,
     val liveFreshnessTimeoutSeconds: Int = 15,
-    val headingReference: HeadingReferencePreference = HeadingReferencePreference.MAGNETIC
+    val headingReference: HeadingReferencePreference = HeadingReferencePreference.MAGNETIC,
+    val activeWaypointId: String? = null,
+    val arrivalProximityMeters: Int = ARRIVAL_PROXIMITY_DEFAULT_M
 )
