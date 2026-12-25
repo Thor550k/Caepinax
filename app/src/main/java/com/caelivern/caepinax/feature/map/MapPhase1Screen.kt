@@ -197,8 +197,13 @@ fun MapPhase1Screen(
                             .padding(horizontal = 12.dp, vertical = 8.dp)
                             .testTag("map_active_waypoint_banner"),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        CartoGlyph(
+                            symbol = if (navigationState.hasArrived) CartoSymbol.Arrival else CartoSymbol.Navigate,
+                            tint = if (navigationState.hasArrived) tokens.telemetryLive else tokens.accentGraphic,
+                            size = 18.dp
+                        )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = navigationState.waypoint.name,

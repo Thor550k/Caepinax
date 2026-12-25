@@ -33,6 +33,9 @@ import com.caelivern.caepinax.core.designsystem.components.CaepinaxOptionButton
 import com.caelivern.caepinax.core.designsystem.components.CaepinaxPanel
 import com.caelivern.caepinax.core.designsystem.components.CaepinaxScreenHeader
 import com.caelivern.caepinax.core.designsystem.components.CaepinaxSectionLabel
+import com.caelivern.caepinax.core.designsystem.icons.CartoGlyph
+import com.caelivern.caepinax.core.designsystem.icons.CartoSymbol
+import com.caelivern.caepinax.core.designsystem.icons.NexusIconBadge
 import com.caelivern.caepinax.core.designsystem.surface.caepinaxCanvas
 import com.caelivern.caepinax.core.designsystem.theme.CaepinaxPreferencesStore
 import com.caelivern.caepinax.core.designsystem.theme.HeadingReferencePreference
@@ -40,7 +43,9 @@ import com.caelivern.caepinax.core.designsystem.theme.LocalCaepinaxCoordFormat
 import com.caelivern.caepinax.core.designsystem.theme.LocalCaepinaxTheme
 import com.caelivern.caepinax.core.designsystem.theme.LocalCaepinaxUnits
 import com.caelivern.caepinax.core.designsystem.theme.SafeFontScope
+import com.caelivern.caepinax.core.designsystem.theme.colorFromHex
 import com.caelivern.caepinax.core.designsystem.typography.tabularTelemetryStyle
+import com.caelivern.caepinax.feature.waypoints.toCartoSymbol
 import com.caelivern.caepinax.core.location.LocationPresentation
 import com.caelivern.caepinax.core.location.LocationState
 import com.caelivern.caepinax.core.location.UnitFormatter
@@ -357,9 +362,16 @@ private fun ActiveWaypointNavigationCard(
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                NexusIconBadge(
+                    symbol = nav.waypoint.icon.toCartoSymbol(),
+                    accentColor = colorFromHex(nav.waypoint.color.hex),
+                    tint = tokens.primaryInk,
+                    badgeSize = 40.dp,
+                    iconSize = 20.dp
+                )
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "DIRECT BEARING TO WAYPOINT",
@@ -383,13 +395,23 @@ private fun ActiveWaypointNavigationCard(
             }
 
             if (nav.hasArrived) {
-                Text(
-                    text = "Arrived · Within ${nav.arrivalProximityMeters} m",
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = tokens.telemetryLive,
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier.testTag("compass_arrival_badge")
-                )
+                ) {
+                    CartoGlyph(
+                        symbol = CartoSymbol.Arrival,
+                        tint = tokens.telemetryLive,
+                        size = 16.dp
+                    )
+                    Text(
+                        text = "Arrived · Within ${nav.arrivalProximityMeters} m",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = tokens.telemetryLive
+                    )
+                }
             }
 
             OrientationTelemetryRow("Distance (straight-line)", distText, "wp_distance")

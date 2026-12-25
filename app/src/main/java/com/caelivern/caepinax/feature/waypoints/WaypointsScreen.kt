@@ -58,6 +58,7 @@ import com.caelivern.caepinax.core.designsystem.components.CaepinaxTextField
 import com.caelivern.caepinax.core.designsystem.components.CaepinaxToggleCard
 import com.caelivern.caepinax.core.designsystem.icons.CartoGlyph
 import com.caelivern.caepinax.core.designsystem.icons.CartoSymbol
+import com.caelivern.caepinax.core.designsystem.icons.NexusIconBadge
 import com.caelivern.caepinax.core.designsystem.surface.caepinaxCanvas
 import com.caelivern.caepinax.core.designsystem.surface.caepinaxMapHudSurface
 import com.caelivern.caepinax.core.designsystem.theme.LocalCaepinaxCoordFormat
@@ -455,21 +456,13 @@ private fun WaypointCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(CircleShape)
-                        .background(markerColor.copy(alpha = 0.22f))
-                        .border(1.5.dp, markerColor, CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = waypoint.icon.displayLabel.take(2).uppercase(),
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = tokens.primaryInk
-                    )
-                }
+                NexusIconBadge(
+                    symbol = waypoint.icon.toCartoSymbol(),
+                    accentColor = markerColor,
+                    tint = tokens.primaryInk,
+                    badgeSize = 40.dp,
+                    iconSize = 20.dp
+                )
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = waypoint.name,
@@ -493,16 +486,24 @@ private fun WaypointCard(
                         color = tokens.secondaryInk
                     )
                 }
-                CaepinaxOptionButton(
-                    text = if (waypoint.isFavorite) "★" else "☆",
-                    selected = waypoint.isFavorite,
-                    onClick = onToggleFavorite,
+                Box(
                     modifier = Modifier
+                        .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                        .clip(CircleShape)
+                        .clickable(role = Role.Button, onClick = onToggleFavorite)
                         .testTag("wp_fav_${waypoint.id}")
                         .semantics {
                             contentDescription = if (waypoint.isFavorite) "Remove favorite" else "Add favorite"
-                        }
-                )
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    CartoGlyph(
+                        symbol = if (waypoint.isFavorite) CartoSymbol.StarFilled else CartoSymbol.StarOutline,
+                        tint = if (waypoint.isFavorite) tokens.accentGraphic else tokens.secondaryInk,
+                        size = 20.dp,
+                        describe = false
+                    )
+                }
             }
 
             if (isActiveDestination) {
