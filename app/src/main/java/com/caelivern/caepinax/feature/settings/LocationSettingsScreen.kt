@@ -33,6 +33,8 @@ import com.caelivern.caepinax.core.designsystem.components.CaepinaxSubScreenHead
 import com.caelivern.caepinax.core.designsystem.surface.caepinaxCanvas
 import com.caelivern.caepinax.core.designsystem.theme.ACCURACY_THRESHOLD_MAX_M
 import com.caelivern.caepinax.core.designsystem.theme.ACCURACY_THRESHOLD_MIN_M
+import com.caelivern.caepinax.core.designsystem.theme.ARRIVAL_PROXIMITY_MAX_M
+import com.caelivern.caepinax.core.designsystem.theme.ARRIVAL_PROXIMITY_MIN_M
 import com.caelivern.caepinax.core.designsystem.theme.CaepinaxPreferencesSnapshot
 import com.caelivern.caepinax.core.designsystem.theme.CaepinaxPreferencesStore
 import com.caelivern.caepinax.core.designsystem.theme.FRESHNESS_TIMEOUT_MAX_S
@@ -221,6 +223,43 @@ fun LocationSettingsScreen(
                     modifier = Modifier
                         .heightIn(min = 48.dp)
                         .semantics { contentDescription = "Live freshness timeout in seconds" },
+                    colors = SliderDefaults.colors(
+                        thumbColor = tokens.accentGraphic,
+                        activeTrackColor = tokens.accentGraphic,
+                        inactiveTrackColor = tokens.trackColor
+                    )
+                )
+            }
+        }
+
+        item {
+            var sliderArrival by remember(snapshot.arrivalProximityMeters) {
+                mutableFloatStateOf(snapshot.arrivalProximityMeters.toFloat())
+            }
+            CaepinaxPanel {
+                Text(
+                    text = "Waypoint Arrival Proximity",
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = tokens.primaryInk
+                )
+                Text(
+                    text = "Mark an active waypoint as Arrived when a live GPS fix is within ${sliderArrival.toInt()} m.",
+                    fontSize = 13.sp,
+                    color = tokens.secondaryInk,
+                    modifier = Modifier.testTag("arrival_proximity_text")
+                )
+                Slider(
+                    value = sliderArrival,
+                    onValueChange = { sliderArrival = it },
+                    onValueChangeFinished = {
+                        val commit = sliderArrival.toInt()
+                        scope.launch { preferencesStore.setArrivalProximityMeters(commit) }
+                    },
+                    valueRange = ARRIVAL_PROXIMITY_MIN_M.toFloat()..ARRIVAL_PROXIMITY_MAX_M.toFloat(),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .semantics { contentDescription = "Waypoint arrival proximity in meters" },
                     colors = SliderDefaults.colors(
                         thumbColor = tokens.accentGraphic,
                         activeTrackColor = tokens.accentGraphic,

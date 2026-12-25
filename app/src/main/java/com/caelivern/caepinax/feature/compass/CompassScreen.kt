@@ -44,6 +44,11 @@ import com.caelivern.caepinax.core.designsystem.typography.tabularTelemetryStyle
 import com.caelivern.caepinax.core.location.LocationPresentation
 import com.caelivern.caepinax.core.location.LocationState
 import com.caelivern.caepinax.core.location.UnitFormatter
+import com.caelivern.caepinax.core.navigation.DirectNavigationCalculator
+import com.caelivern.caepinax.core.navigation.DirectNavigationState
+import com.caelivern.caepinax.core.navigation.GeodesicMath
+import com.caelivern.caepinax.core.navigation.NavigationCompassTrust
+import com.caelivern.caepinax.core.navigation.NavigationLocationTrust
 import com.caelivern.caepinax.core.orientation.CompassPresentation
 import com.caelivern.caepinax.core.orientation.CompassState
 import com.caelivern.caepinax.feature.location.LocalCaepinaxLocation
@@ -55,7 +60,10 @@ import kotlinx.coroutines.launch
 fun CompassScreen(
     preferencesStore: CaepinaxPreferencesStore,
     bottomContentPaddingDp: Int,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    navigationState: DirectNavigationState = DirectNavigationState.Inactive,
+    onClearDestination: () -> Unit = {},
+    onOpenWaypoints: () -> Unit = {}
 ) {
     val tokens = LocalCaepinaxTheme.current
     val compassState = LocalCaepinaxCompass.current
@@ -123,6 +131,16 @@ fun CompassScreen(
             }
         }
 
+        if (navigationState is DirectNavigationState.Active) {
+            item(key = "active_waypoint_nav") {
+                ActiveWaypointNavigationCard(
+                    nav = navigationState,
+                    onStop = onClearDestination,
+                    onOpenWaypoints = onOpenWaypoints
+                )
+            }
+        }
+
         item(key = "instrument_card") {
             SafeFontScope {
                 CaepinaxPanel(active = compassState is CompassState.Reliable) {
@@ -175,9 +193,14 @@ fun CompassScreen(
                                 .height(236.dp),
                             contentAlignment = Alignment.Center
                         ) {
+                            val activeNav = navigationState as? DirectNavigationState.Active
                             CompassDialCanvas(
                                 headingDeg = readout.primaryHeadingDeg,
                                 state = compassState,
+                                targetBearingDeg = activeNav?.dialTargetBearingDeg,
+                                targetArrived = activeNav?.hasArrived == true,
+                                targetReliable = activeNav?.locationTrust == NavigationLocationTrust.LIVE &&
+                                    activeNav.compassTrust == NavigationCompassTrust.RELIABLE,
                                 modifier = Modifier
                                     .size(224.dp)
                                     .testTag("compass_dial_canvas")
@@ -306,5 +329,98 @@ private fun OrientationTelemetryRow(label: String, value: String, key: String) {
             color = tokens.primaryInk,
             modifier = Modifier.testTag("orientation_value_$key")
         )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ActiveWaypointNavigationCard(
+    nav: DirectNavigationState.Active,
+    onStop: () -> Unit,
+    onOpenWaypoints: () -> Unit
+) {
+    val tokens = LocalCaepinaxTheme.current
+    val units = LocalCaepinaxUnits.current
+    val distText = UnitFormatter.formatDistance(nav.distanceMeters, units) ?: "Unavailable"
+    val bearingText = UnitFormatter.formatBearingDegrees(nav.displayBearingDeg?.toFloat()) ?: "Unavailable"
+    val cueText = GeodesicMath.formatRelativeDirectionCue(nav.relativeTargetAngleDeg)
+    val elevDeltaText = nav.elevationDeltaMeters?.let { delta ->
+        val sign = if (delta >= 0.0) "+" else ""
+        val formatted = UnitFormatter.formatAltitude(delta, units)
+        if (formatted != null) "$sign$formatted" else "Unavailable"
+    } ?: "Unavailable"
+
+    SafeFontScope {
+        CaepinaxPanel(
+            active = true,
+            modifier = Modifier.testTag("compass_active_waypoint_card")
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "DIRECT BEARING TO WAYPOINT",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.7.sp,
+                        color = tokens.accentText
+                    )
+                    Text(
+                        text = nav.waypoint.name,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = tokens.primaryInk
+                    )
+                }
+                CaepinaxOptionButton(
+                    text = "Stop",
+                    onClick = onStop,
+                    modifier = Modifier.testTag("compass_stop_navigation")
+                )
+            }
+
+            if (nav.hasArrived) {
+                Text(
+                    text = "Arrived · Within ${nav.arrivalProximityMeters} m",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = tokens.telemetryLive,
+                    modifier = Modifier.testTag("compass_arrival_badge")
+                )
+            }
+
+            OrientationTelemetryRow("Distance (straight-line)", distText, "wp_distance")
+            OrientationTelemetryRow("Bearing (${nav.displayBearingReferenceLabel})", bearingText, "wp_bearing")
+            OrientationTelemetryRow("Relative direction", cueText, "wp_relative")
+            OrientationTelemetryRow("Elevation delta", elevDeltaText, "wp_elevation_delta")
+
+            if (nav.locationTrust != NavigationLocationTrust.LIVE) {
+                Text(
+                    text = "Position warning: ${nav.locationTrust.label}. Distance and arrival are not live-verified.",
+                    fontSize = 12.sp,
+                    color = tokens.telemetryWarning
+                )
+            }
+            if (nav.compassTrust != NavigationCompassTrust.RELIABLE) {
+                Text(
+                    text = "Compass warning: ${nav.compassTrust.label}. Relative direction may be unavailable or inaccurate.",
+                    fontSize = 12.sp,
+                    color = tokens.telemetryWarning
+                )
+            }
+
+            Text(
+                text = DirectNavigationCalculator.STRAIGHT_LINE_DISCLAIMER,
+                fontSize = 11.sp,
+                lineHeight = 15.sp,
+                color = tokens.secondaryInk
+            )
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                CaepinaxOptionButton(text = "Waypoints", onClick = onOpenWaypoints)
+            }
+        }
     }
 }

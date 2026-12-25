@@ -39,7 +39,10 @@ import kotlin.math.sin
 fun CompassDialCanvas(
     headingDeg: Float?,
     state: CompassState,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    targetBearingDeg: Float? = null,
+    targetArrived: Boolean = false,
+    targetReliable: Boolean = true
 ) {
     val tokens = LocalCaepinaxTheme.current
     val motion = LocalCaepinaxMotion.current
@@ -178,6 +181,34 @@ fun CompassDialCanvas(
                 close()
             }
             drawPath(path = northPath, color = northColor)
+
+            // Active waypoint direct-bearing marker on outer bezel (wraparound-safe via dial rotation)
+            if (targetBearingDeg != null && targetBearingDeg.isFinite()) {
+                val targetColor = when {
+                    targetArrived -> tokens.telemetryLive
+                    targetReliable -> tokens.accentGraphic
+                    else -> tokens.telemetryWarning
+                }
+                rotate(degrees = targetBearingDeg, pivot = center) {
+                    val mTipY = center.y - radius - 2.dp.toPx()
+                    val mMidY = mTipY + 9.dp.toPx()
+                    val mBotY = mTipY + 18.dp.toPx()
+                    val mHalfW = 7.dp.toPx()
+                    val markerPath = Path().apply {
+                        moveTo(center.x, mTipY)
+                        lineTo(center.x + mHalfW, mMidY)
+                        lineTo(center.x, mBotY)
+                        lineTo(center.x - mHalfW, mMidY)
+                        close()
+                    }
+                    drawPath(path = markerPath, color = targetColor)
+                    drawPath(
+                        path = markerPath,
+                        color = if (isLight) Color.White else Color.Black,
+                        style = Stroke(width = 1.4.dp.toPx())
+                    )
+                }
+            }
 
             // Cardinal & intercardinal labels
             val labelRadius = radius - 42.dp.toPx()

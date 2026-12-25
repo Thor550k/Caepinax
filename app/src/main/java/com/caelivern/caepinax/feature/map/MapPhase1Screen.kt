@@ -39,6 +39,9 @@ import androidx.compose.ui.unit.sp
 import com.caelivern.caepinax.core.designsystem.components.CaepinaxOptionButton
 import com.caelivern.caepinax.core.location.LocationPresentation
 import com.caelivern.caepinax.core.location.LocationState
+import com.caelivern.caepinax.core.location.UnitFormatter
+import com.caelivern.caepinax.core.navigation.DirectNavigationState
+import com.caelivern.caepinax.core.navigation.NavigationLocationTrust
 import com.caelivern.caepinax.feature.compass.LocalCaepinaxCompass
 import com.caelivern.caepinax.feature.compass.LocalCaepinaxHeadingPreference
 import com.caelivern.caepinax.feature.compass.MapHeadingHudPill
@@ -82,7 +85,9 @@ fun MapPhase1Screen(
     onOpenCompass: () -> Unit,
     onOpenSettings: () -> Unit,
     bottomBarClearanceDp: Int,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    navigationState: DirectNavigationState = DirectNavigationState.Inactive,
+    onClearDestination: () -> Unit = {}
 ) {
     val tokens = LocalCaepinaxTheme.current
     val unitSystem = LocalCaepinaxUnits.current
@@ -180,6 +185,55 @@ fun MapPhase1Screen(
             }
 
             // Calm, non-blocking First-Launch Cold-Start Readiness Card (hidden in Immersive Mode)
+            if (navigationState is DirectNavigationState.Active) {
+                val dist = UnitFormatter.formatDistance(navigationState.distanceMeters, unitSystem) ?: "—"
+                val brg = UnitFormatter.formatBearingDegrees(navigationState.displayBearingDeg?.toFloat()) ?: "—"
+                SafeFontScope {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .caepinaxMapHudSurface(shape = CaepinaxSurfaceDefaults.HudShape, active = true)
+                            .clickable(role = Role.Button) { onOpenCompass() }
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                            .testTag("map_active_waypoint_banner"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = navigationState.waypoint.name,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = tokens.accentHeading,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = buildString {
+                                    append("Direct · ")
+                                    append(dist)
+                                    append(" · ")
+                                    append(brg)
+                                    if (navigationState.hasArrived) append(" · Arrived")
+                                    else if (navigationState.locationTrust != NavigationLocationTrust.LIVE) append(" · Not live")
+                                },
+                                style = tabularTelemetryStyle(fontSizeSp = 11f),
+                                color = if (navigationState.hasArrived) tokens.telemetryLive else tokens.secondaryInk,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        if (!immersiveMode) {
+                            CaepinaxOptionButton(
+                                text = "Stop",
+                                onClick = onClearDestination,
+                                modifier = Modifier.testTag("map_stop_navigation")
+                            )
+                        }
+                    }
+                }
+            }
+
             if (!immersiveMode && !coldStartDismissed) {
                 Column(
                     modifier = Modifier

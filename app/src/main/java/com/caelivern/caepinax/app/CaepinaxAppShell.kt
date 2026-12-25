@@ -40,6 +40,7 @@ import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -71,10 +72,14 @@ import com.caelivern.caepinax.core.designsystem.theme.LocalCaepinaxMotion
 import com.caelivern.caepinax.core.designsystem.theme.LocalCaepinaxTheme
 import com.caelivern.caepinax.core.designsystem.theme.SafeFontScope
 import com.caelivern.caepinax.core.designsystem.theme.TabAnimationChoice
+import com.caelivern.caepinax.core.navigation.DirectNavigationCalculator
 import com.caelivern.caepinax.core.waypoints.data.RoomWaypointRepository
 import com.caelivern.caepinax.core.waypoints.data.WaypointRepository
 import com.caelivern.caepinax.core.waypoints.data.local.CaepinaxDatabase
 import com.caelivern.caepinax.feature.compass.CompassScreen
+import com.caelivern.caepinax.feature.compass.LocalCaepinaxCompass
+import com.caelivern.caepinax.feature.compass.LocalCaepinaxHeadingPreference
+import com.caelivern.caepinax.feature.location.LocalCaepinaxLocation
 import com.caelivern.caepinax.feature.map.MapPhase1Screen
 import com.caelivern.caepinax.feature.offline.OfflinePhase1Screen
 import com.caelivern.caepinax.feature.settings.SettingsScreen
@@ -270,16 +275,31 @@ private fun CaepinaxTabContent(
     ) { tab ->
         stateHolder.SaveableStateProvider(tab.name) {
             when (tab) {
-                CaepinaxTab.MAP -> MapPhase1Screen(
-                    immersiveMode = immersiveMapMode,
-                    onImmersiveModeChange = onImmersiveModeChange,
-                    coldStartDismissed = snapshot.coldStartBannerDismissed,
-                    preferencesStore = preferencesStore,
-                    onOpenOffline = { onNavigateTab(CaepinaxTab.OFFLINE) },
-                    onOpenCompass = { onNavigateTab(CaepinaxTab.COMPASS) },
-                    onOpenSettings = { onNavigateTab(CaepinaxTab.SETTINGS) },
-                    bottomBarClearanceDp = mapBottomBarClearanceDp
-                )
+                CaepinaxTab.MAP -> {
+                    val wpState by waypointsViewModel.uiState.collectAsState()
+                    val activeWp = wpState.activeWaypointId?.let { id ->
+                        wpState.allWaypoints.firstOrNull { it.id == id }
+                    }
+                    val navState = DirectNavigationCalculator.compute(
+                        activeWaypoint = activeWp,
+                        locationState = LocalCaepinaxLocation.current,
+                        compassState = LocalCaepinaxCompass.current,
+                        headingPreference = LocalCaepinaxHeadingPreference.current,
+                        arrivalProximityMeters = snapshot.arrivalProximityMeters
+                    )
+                    MapPhase1Screen(
+                        immersiveMode = immersiveMapMode,
+                        onImmersiveModeChange = onImmersiveModeChange,
+                        coldStartDismissed = snapshot.coldStartBannerDismissed,
+                        preferencesStore = preferencesStore,
+                        onOpenOffline = { onNavigateTab(CaepinaxTab.OFFLINE) },
+                        onOpenCompass = { onNavigateTab(CaepinaxTab.COMPASS) },
+                        onOpenSettings = { onNavigateTab(CaepinaxTab.SETTINGS) },
+                        bottomBarClearanceDp = mapBottomBarClearanceDp,
+                        navigationState = navState,
+                        onClearDestination = { waypointsViewModel.setActiveDestination(null) }
+                    )
+                }
 
                 CaepinaxTab.WAYPOINTS -> WaypointsScreen(
                     viewModel = waypointsViewModel,
@@ -287,10 +307,26 @@ private fun CaepinaxTabContent(
                     onNavigateToCompass = { onNavigateTab(CaepinaxTab.COMPASS) }
                 )
 
-                CaepinaxTab.COMPASS -> CompassScreen(
-                    preferencesStore = preferencesStore,
-                    bottomContentPaddingDp = bottomContentPaddingDp
-                )
+                CaepinaxTab.COMPASS -> {
+                    val wpState by waypointsViewModel.uiState.collectAsState()
+                    val activeWp = wpState.activeWaypointId?.let { id ->
+                        wpState.allWaypoints.firstOrNull { it.id == id }
+                    }
+                    val navState = DirectNavigationCalculator.compute(
+                        activeWaypoint = activeWp,
+                        locationState = LocalCaepinaxLocation.current,
+                        compassState = LocalCaepinaxCompass.current,
+                        headingPreference = LocalCaepinaxHeadingPreference.current,
+                        arrivalProximityMeters = snapshot.arrivalProximityMeters
+                    )
+                    CompassScreen(
+                        preferencesStore = preferencesStore,
+                        bottomContentPaddingDp = bottomContentPaddingDp,
+                        navigationState = navState,
+                        onClearDestination = { waypointsViewModel.setActiveDestination(null) },
+                        onOpenWaypoints = { onNavigateTab(CaepinaxTab.WAYPOINTS) }
+                    )
+                }
 
                 CaepinaxTab.OFFLINE -> OfflinePhase1Screen(
                     bottomContentPaddingDp = bottomContentPaddingDp

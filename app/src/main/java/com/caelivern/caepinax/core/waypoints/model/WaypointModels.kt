@@ -2,10 +2,7 @@ package com.caelivern.caepinax.core.waypoints.model
 
 import com.caelivern.caepinax.core.location.GeoPoint
 import com.caelivern.caepinax.core.location.normalizeZero
-import kotlin.math.asin
-import kotlin.math.cos
-import kotlin.math.sin
-import kotlin.math.sqrt
+import com.caelivern.caepinax.core.navigation.GeodesicMath
 
 const val WAYPOINT_NAME_MAX_LENGTH = 80
 const val WAYPOINT_DESCRIPTION_MAX_LENGTH = 240
@@ -228,7 +225,6 @@ object WaypointValidator {
 
 /** Pure-Kotlin filtering and sorting engine for saved waypoints. */
 object WaypointFilterEngine {
-    private const val EARTH_RADIUS_METERS = 6_371_008.8
 
     fun apply(
         waypoints: List<Waypoint>,
@@ -298,15 +294,6 @@ object WaypointFilterEngine {
         }
     }
 
-    internal fun haversineMeters(from: GeoPoint, to: GeoPoint): Double {
-        val lat1 = Math.toRadians(from.latitude)
-        val lat2 = Math.toRadians(to.latitude)
-        val dLat = Math.toRadians(to.latitude - from.latitude)
-        val dLon = Math.toRadians(to.longitude - from.longitude)
-        val sinDLat = sin(dLat / 2.0)
-        val sinDLon = sin(dLon / 2.0)
-        val a = (sinDLat * sinDLat + cos(lat1) * cos(lat2) * sinDLon * sinDLon).coerceIn(0.0, 1.0)
-        val c = 2.0 * asin(sqrt(a))
-        return EARTH_RADIUS_METERS * c
-    }
+    internal fun haversineMeters(from: GeoPoint, to: GeoPoint): Double =
+        GeodesicMath.distanceMeters(from, to)
 }
