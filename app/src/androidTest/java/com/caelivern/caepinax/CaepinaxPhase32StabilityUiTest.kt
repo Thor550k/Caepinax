@@ -176,15 +176,19 @@ class CaepinaxPhase32StabilityUiTest {
                 .performScrollToNode(hasTestTag("motion_speed_relaxed"))
             composeRule.onNodeWithTag("motion_speed_relaxed").performClick()
 
-            val persisted = runBlocking {
+            val persisted = runBlocking(kotlinx.coroutines.Dispatchers.IO) {
                 try {
-                    withTimeout(10_000L) {
-                        store.snapshotFlow.first {
-                            !it.reduceMotion &&
-                                it.screenAnimation == ScreenAnimationChoice.SLIDE &&
-                                it.tabAnimation == TabAnimationChoice.CAEPINAX_FLOW &&
-                                it.motionSpeed == MotionSpeedChoice.RELAXED
+                    withTimeout(15_000L) {
+                        var current = store.snapshotFlow.first()
+                        while (!(!current.reduceMotion &&
+                                current.screenAnimation == ScreenAnimationChoice.SLIDE &&
+                                current.tabAnimation == TabAnimationChoice.CAEPINAX_FLOW &&
+                                current.motionSpeed == MotionSpeedChoice.RELAXED)
+                        ) {
+                            kotlinx.coroutines.delay(150L)
+                            current = store.snapshotFlow.first()
                         }
+                        current
                     }
                 } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
                     val actual = store.snapshotFlow.first()

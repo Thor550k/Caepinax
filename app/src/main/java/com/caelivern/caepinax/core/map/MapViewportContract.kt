@@ -1,6 +1,7 @@
 package com.caelivern.caepinax.core.map
 
 import com.caelivern.caepinax.core.location.GeoPoint
+import com.caelivern.caepinax.core.offline.GeoBounds
 import com.caelivern.caepinax.core.waypoints.model.Waypoint
 import kotlinx.coroutines.flow.StateFlow
 
@@ -29,8 +30,11 @@ interface MapViewportContract {
     fun resetNorth(animate: Boolean = true)
     fun recenterOnLocation(point: GeoPoint, animate: Boolean = true)
     fun focusOnWaypoint(waypoint: Waypoint, animate: Boolean = true)
+    fun focusOnBounds(bounds: GeoBounds, animate: Boolean = true)
 
     fun selectWaypoint(waypointId: String?)
     fun clearSelectedWaypoint()
+    fun selectMapCoordinate(point: GeoPoint?)
+    fun clearDropCoordinate()
     fun consumeCommand(requestId: Long)
 }

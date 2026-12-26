@@ -270,6 +270,18 @@ data class AppearancePreset(
     }
 }
 
+data class MapLayerVisibility(
+    val showSavedWaypoints: Boolean = true,
+    val showWaypointLabels: Boolean = true,
+    val showUserLocationAndAccuracy: Boolean = true,
+    val showRoadsAndBuildings: Boolean = true,
+    val showGeographicLabels: Boolean = true,
+    val showWaterAndNatural: Boolean = true,
+    val showAdminBoundaries: Boolean = true,
+    val showDirectNavigation: Boolean = true,
+    val showCoordinateGrid: Boolean = true
+)
+
 data class CaepinaxPreferencesSnapshot(
     val surfaceMode: SurfaceMode = SurfaceMode.AMOLED_BLACK,
     val accentId: String = BuiltInAccent.HORIZON_BLUE.storedName,
@@ -292,5 +304,7 @@ data class CaepinaxPreferencesSnapshot(
     val liveFreshnessTimeoutSeconds: Int = 15,
     val headingReference: HeadingReferencePreference = HeadingReferencePreference.MAGNETIC,
     val activeWaypointId: String? = null,
-    val arrivalProximityMeters: Int = ARRIVAL_PROXIMITY_DEFAULT_M
+    val arrivalProximityMeters: Int = ARRIVAL_PROXIMITY_DEFAULT_M,
+    val mapLayers: MapLayerVisibility = MapLayerVisibility(),
+    val showDemoBasemap: Boolean = true
 )

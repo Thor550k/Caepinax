@@ -97,6 +97,7 @@ class BackupRulesAndArchitectureTest {
             "import com.caelivern.caepinax.core.waypoints",
             "import com.caelivern.caepinax.core.navigation",
             "import com.caelivern.caepinax.core.map",
+            "import com.caelivern.caepinax.core.offline",
             "import org.maplibre",
             "import com.caelivern.caepinax.feature."
         )
@@ -125,7 +126,8 @@ class BackupRulesAndArchitectureTest {
             "src/main/java/com/caelivern/caepinax/core/navigation",
             "src/main/java/com/caelivern/caepinax/core/location",
             "src/main/java/com/caelivern/caepinax/core/orientation",
-            "src/main/java/com/caelivern/caepinax/core/map"
+            "src/main/java/com/caelivern/caepinax/core/map",
+            "src/main/java/com/caelivern/caepinax/core/offline"
         )
         val violations = mutableListOf<String>()
         val appDir = resolveAppDir()

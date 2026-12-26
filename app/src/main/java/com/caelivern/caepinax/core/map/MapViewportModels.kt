@@ -150,7 +150,8 @@ data class TransientRendererState(
     val readiness: MapReadinessState = MapReadinessState.Initializing,
     val movement: MapMovementState = MapMovementState.IDLE,
     val viewportSize: MapViewportSizePx = MapViewportSizePx(),
-    val padding: MapPaddingPx = MapPaddingPx()
+    val padding: MapPaddingPx = MapPaddingPx(),
+    val pendingDropCoordinate: GeoPoint? = null
 )
 
 data class MapViewportState(

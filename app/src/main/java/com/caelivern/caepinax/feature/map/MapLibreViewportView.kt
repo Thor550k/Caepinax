@@ -22,13 +22,17 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.caelivern.caepinax.core.designsystem.theme.MapLayerVisibility
 import com.caelivern.caepinax.core.location.GeoPoint
+import com.caelivern.caepinax.core.map.EnabledRegionSource
 import com.caelivern.caepinax.core.map.MapCameraCommand
 import com.caelivern.caepinax.core.map.MapCameraPosition
+import com.caelivern.caepinax.core.map.MapLayerCategory
 import com.caelivern.caepinax.core.map.MapMovementState
 import com.caelivern.caepinax.core.map.MapOverlaySnapshot
 import com.caelivern.caepinax.core.map.MapStyleTheme
 import com.caelivern.caepinax.core.map.MapViewportContract
+import com.caelivern.caepinax.core.map.OfflineMapStyleBuilder
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
@@ -61,12 +65,16 @@ private const val BEARING_LAYER_ID = "caepinax_bearing_line_layer"
 private const val USER_LOC_SOURCE_ID = "caepinax_user_location_source"
 private const val USER_LOC_LAYER_ID = "caepinax_user_location_layer"
 private const val WAYPOINTS_SOURCE_ID = "caepinax_waypoints_source"
-private const val WAYPOINTS_LAYER_ID = "caepinax_waypoints_layer"
+private const val WAYPOINTS_ICON_LAYER_ID = "caepinax_waypoints_icon_layer"
+private const val WAYPOINTS_LABEL_LAYER_ID = "caepinax_waypoints_label_layer"
 
 /**
  * Thin Compose `AndroidView` adapter wrapping MapLibre Native OpenGL ES behind [MapViewportContract].
- * Creates ONE [MapView] per composition lifecycle, handles lifecycle/low-memory cleanup,
- * updates only changed GeoJSON sources, and never leaks MapLibre types outside `feature/map`.
+ *
+ * Phase 5B enhancements:
+ * - Builds offline Style Spec v8 JSON supporting local `pmtiles://file://` vector regions + demo fixture.
+ * - Toggles all 9 [MapLayerVisibility] settings in-place WITHOUT reloading the style.
+ * - Supports long-press map coordinate selection for deliberate waypoint creation.
  */
 @Composable
 fun MapLibreViewportView(
@@ -74,7 +82,10 @@ fun MapLibreViewportView(
     overlaySnapshot: MapOverlaySnapshot,
     styleTheme: MapStyleTheme,
     reduceMotion: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    enabledRegions: List<EnabledRegionSource> = emptyList(),
+    showDemoBasemap: Boolean = true,
+    layerVisibility: MapLayerVisibility = MapLayerVisibility()
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -103,7 +114,8 @@ fun MapLibreViewportView(
 
     var mapRef by remember { mutableStateOf<MapLibreMap?>(null) }
     var styleRef by remember { mutableStateOf<Style?>(null) }
-    var appliedStyleTheme by remember { mutableStateOf<MapStyleTheme?>(null) }
+    var layerCategoryIds by remember { mutableStateOf<Map<MapLayerCategory, List<String>>>(emptyMap()) }
+    var appliedStyleSignature by remember { mutableStateOf("") }
     var firstFrameLogged by remember { mutableStateOf(false) }
 
     val lastWpFingerprint = remember { arrayOf("") }
@@ -138,7 +150,7 @@ fun MapLibreViewportView(
             if (!firstFrameLogged) {
                 firstFrameLogged = true
                 val firstFrameMs = SystemClock.elapsedRealtime() - startElapsedMs
-                Log.i(TAG, "First frame rendered in ${firstFrameMs}ms (OpenGL ES offline)")
+                Log.i(TAG, "First frame rendered in ${firstFrameMs}ms (OpenGL ES offline, regions=${enabledRegions.size})")
                 viewportContract.onFirstFrameRendered(firstFrameMs)
             }
         }
@@ -204,7 +216,7 @@ fun MapLibreViewportView(
                     screenPoint.x + hitPx,
                     screenPoint.y + hitPx
                 )
-                val hits = map.queryRenderedFeatures(box, WAYPOINTS_LAYER_ID)
+                val hits = map.queryRenderedFeatures(box, WAYPOINTS_ICON_LAYER_ID, WAYPOINTS_LABEL_LAYER_ID)
                 val wpId = hits.firstOrNull()?.getStringProperty("id")
                 if (!wpId.isNullOrBlank()) {
                     viewportContract.selectWaypoint(wpId)
@@ -212,6 +224,11 @@ fun MapLibreViewportView(
                 } else {
                     false
                 }
+            }
+
+            map.addOnMapLongClickListener { latLng ->
+                viewportContract.selectMapCoordinate(GeoPoint(latLng.latitude, latLng.longitude))
+                true
             }
         }
         onDispose {
@@ -225,19 +242,58 @@ fun MapLibreViewportView(
         }
     }
 
-    // Apply style URI only when theme actually changes.
-    LaunchedEffect(mapRef, styleTheme) {
+    // Reload style ONLY when theme, enabled region list/priority, or demo toggle changes.
+    val regionSignature = remember(enabledRegions) {
+        enabledRegions.joinToString("|") { "${it.region.id}:${it.region.priority}:${it.region.enabled}" }
+    }
+    val styleSignature = "${styleTheme.name}#$showDemoBasemap#$regionSignature"
+    LaunchedEffect(mapRef, styleSignature) {
         val map = mapRef ?: return@LaunchedEffect
-        if (appliedStyleTheme == styleTheme && styleRef != null) return@LaunchedEffect
-        appliedStyleTheme = styleTheme
+        if (appliedStyleSignature == styleSignature && styleRef != null) return@LaunchedEffect
+        appliedStyleSignature = styleSignature
         styleRef = null
         lastWpFingerprint[0] = ""
         lastLocFingerprint[0] = ""
         lastBearingFingerprint[0] = ""
-        map.setStyle(Style.Builder().fromUri(styleTheme.assetUri)) { loadedStyle ->
-            ensureOverlaySourcesAndLayers(loadedStyle, styleTheme == MapStyleTheme.HIGH_CONTRAST_LIGHT)
+
+        val styleStart = SystemClock.elapsedRealtime()
+        val built = OfflineMapStyleBuilder.buildStyle(
+            theme = styleTheme,
+            enabledRegions = enabledRegions,
+            includeDemoBasemap = showDemoBasemap,
+            visibility = layerVisibility
+        )
+        layerCategoryIds = built.layerIdsByCategory
+        map.setStyle(Style.Builder().fromJson(built.json)) { loadedStyle ->
+            ensureOverlaySourcesAndLayers(loadedStyle, styleTheme == MapStyleTheme.HIGH_CONTRAST_LIGHT, layerVisibility)
             styleRef = loadedStyle
+            Log.i(
+                TAG,
+                "Style loaded in ${SystemClock.elapsedRealtime() - styleStart}ms (theme=${styleTheme.name}, demo=$showDemoBasemap, pmtiles=${enabledRegions.size})"
+            )
         }
+    }
+
+    // Apply all 9 layer visibility flags IN-PLACE without reloading the style.
+    LaunchedEffect(styleRef, layerVisibility, layerCategoryIds) {
+        val style = styleRef ?: return@LaunchedEffect
+        fun setVis(layerId: String, visible: Boolean) {
+            style.getLayer(layerId)?.setProperties(
+                PropertyFactory.visibility(if (visible) Property.VISIBLE else Property.NONE)
+            )
+        }
+        layerCategoryIds[MapLayerCategory.WATER_NATURAL]?.forEach { setVis(it, layerVisibility.showWaterAndNatural) }
+        layerCategoryIds[MapLayerCategory.ROADS_BUILDINGS]?.forEach { setVis(it, layerVisibility.showRoadsAndBuildings) }
+        layerCategoryIds[MapLayerCategory.ADMIN_BOUNDARIES]?.forEach { setVis(it, layerVisibility.showAdminBoundaries) }
+        layerCategoryIds[MapLayerCategory.GEO_LABELS]?.forEach { setVis(it, layerVisibility.showGeographicLabels) }
+        layerCategoryIds[MapLayerCategory.COORDINATE_GRID]?.forEach { setVis(it, layerVisibility.showCoordinateGrid) }
+
+        setVis(WAYPOINTS_ICON_LAYER_ID, layerVisibility.showSavedWaypoints)
+        setVis(WAYPOINTS_LABEL_LAYER_ID, layerVisibility.showSavedWaypoints && layerVisibility.showWaypointLabels)
+        setVis(USER_LOC_LAYER_ID, layerVisibility.showUserLocationAndAccuracy)
+        setVis(ACCURACY_FILL_LAYER_ID, layerVisibility.showUserLocationAndAccuracy)
+        setVis(ACCURACY_LINE_LAYER_ID, layerVisibility.showUserLocationAndAccuracy)
+        setVis(BEARING_LAYER_ID, layerVisibility.showDirectNavigation)
     }
 
     // Incrementally sync overlays when data fingerprints change.
@@ -292,7 +348,13 @@ fun MapLibreViewportView(
     )
 }
 
-private fun ensureOverlaySourcesAndLayers(style: Style, isLight: Boolean) {
+private fun ensureOverlaySourcesAndLayers(
+    style: Style,
+    isLight: Boolean,
+    vis: MapLayerVisibility
+) {
+    fun propVis(enabled: Boolean): String = if (enabled) Property.VISIBLE else Property.NONE
+
     if (style.getSource(ACCURACY_SOURCE_ID) == null) {
         style.addSource(GeoJsonSource(ACCURACY_SOURCE_ID))
     }
@@ -300,7 +362,8 @@ private fun ensureOverlaySourcesAndLayers(style: Style, isLight: Boolean) {
         style.addLayer(
             FillLayer(ACCURACY_FILL_LAYER_ID, ACCURACY_SOURCE_ID).withProperties(
                 PropertyFactory.fillColor(Color.parseColor("#4FB8FF")),
-                PropertyFactory.fillOpacity(if (isLight) 0.14f else 0.18f)
+                PropertyFactory.fillOpacity(if (isLight) 0.14f else 0.18f),
+                PropertyFactory.visibility(propVis(vis.showUserLocationAndAccuracy))
             )
         )
     }
@@ -309,7 +372,8 @@ private fun ensureOverlaySourcesAndLayers(style: Style, isLight: Boolean) {
             LineLayer(ACCURACY_LINE_LAYER_ID, ACCURACY_SOURCE_ID).withProperties(
                 PropertyFactory.lineColor(Color.parseColor("#4FB8FF")),
                 PropertyFactory.lineWidth(1.2f),
-                PropertyFactory.lineOpacity(0.55f)
+                PropertyFactory.lineOpacity(0.55f),
+                PropertyFactory.visibility(propVis(vis.showUserLocationAndAccuracy))
             )
         )
     }
@@ -323,7 +387,8 @@ private fun ensureOverlaySourcesAndLayers(style: Style, isLight: Boolean) {
                 PropertyFactory.lineColor(Color.parseColor("#4FB8FF")),
                 PropertyFactory.lineWidth(2.6f),
                 PropertyFactory.lineDasharray(arrayOf(3.0f, 2.0f)),
-                PropertyFactory.lineCap(Property.LINE_CAP_ROUND)
+                PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
+                PropertyFactory.visibility(propVis(vis.showDirectNavigation))
             )
         )
     }
@@ -336,7 +401,8 @@ private fun ensureOverlaySourcesAndLayers(style: Style, isLight: Boolean) {
             SymbolLayer(USER_LOC_LAYER_ID, USER_LOC_SOURCE_ID).withProperties(
                 PropertyFactory.iconImage(Expression.get("iconKey")),
                 PropertyFactory.iconAllowOverlap(true),
-                PropertyFactory.iconIgnorePlacement(true)
+                PropertyFactory.iconIgnorePlacement(true),
+                PropertyFactory.visibility(propVis(vis.showUserLocationAndAccuracy))
             )
         )
     }
@@ -344,12 +410,19 @@ private fun ensureOverlaySourcesAndLayers(style: Style, isLight: Boolean) {
     if (style.getSource(WAYPOINTS_SOURCE_ID) == null) {
         style.addSource(GeoJsonSource(WAYPOINTS_SOURCE_ID))
     }
-    if (style.getLayer(WAYPOINTS_LAYER_ID) == null) {
+    if (style.getLayer(WAYPOINTS_ICON_LAYER_ID) == null) {
         style.addLayer(
-            SymbolLayer(WAYPOINTS_LAYER_ID, WAYPOINTS_SOURCE_ID).withProperties(
+            SymbolLayer(WAYPOINTS_ICON_LAYER_ID, WAYPOINTS_SOURCE_ID).withProperties(
                 PropertyFactory.iconImage(Expression.get("iconKey")),
                 PropertyFactory.iconAllowOverlap(true),
                 PropertyFactory.iconIgnorePlacement(true),
+                PropertyFactory.visibility(propVis(vis.showSavedWaypoints))
+            )
+        )
+    }
+    if (style.getLayer(WAYPOINTS_LABEL_LAYER_ID) == null) {
+        style.addLayer(
+            SymbolLayer(WAYPOINTS_LABEL_LAYER_ID, WAYPOINTS_SOURCE_ID).withProperties(
                 PropertyFactory.textField(Expression.get("name")),
                 PropertyFactory.textFont(arrayOf("Inter Regular")),
                 PropertyFactory.textSize(12f),
@@ -358,7 +431,8 @@ private fun ensureOverlaySourcesAndLayers(style: Style, isLight: Boolean) {
                 PropertyFactory.textColor(if (isLight) Color.parseColor("#111A24") else Color.parseColor("#EAF2FA")),
                 PropertyFactory.textHaloColor(if (isLight) Color.WHITE else Color.BLACK),
                 PropertyFactory.textHaloWidth(1.6f),
-                PropertyFactory.textOptional(true)
+                PropertyFactory.textOptional(true),
+                PropertyFactory.visibility(propVis(vis.showSavedWaypoints && vis.showWaypointLabels))
             )
         )
     }
@@ -373,7 +447,6 @@ private fun syncOverlays(
     lastLocFingerprint: Array<String>,
     lastBearingFingerprint: Array<String>
 ) {
-    // 1. Waypoints
     val wpFingerprint = snapshot.markers.joinToString("|") {
         "${it.id}:${it.name}:${it.point.latitude}:${it.point.longitude}:${it.icon.storedName}:${it.color.storedName}:${it.isFavorite}:${it.isActiveDestination}:${it.isSelected}:$isLight"
     }
@@ -394,7 +467,6 @@ private fun syncOverlays(
             ?.setGeoJson(FeatureCollection.fromFeatures(features))
     }
 
-    // 2. User location & accuracy circle
     val loc = snapshot.userLocation
     val locFingerprint = loc?.let {
         "${it.point.latitude}:${it.point.longitude}:${it.accuracyMeters}:${it.trust}:$isLight"
@@ -427,7 +499,6 @@ private fun syncOverlays(
         }
     }
 
-    // 3. Direct straight-line bearing indicator (NOT a navigable route)
     val bearing = snapshot.directBearingLine
     val bearingFingerprint = bearing?.let {
         "${it.origin.latitude}:${it.origin.longitude}:${it.destination.latitude}:${it.destination.longitude}:${it.isLiveOrigin}:${it.hasArrived}"

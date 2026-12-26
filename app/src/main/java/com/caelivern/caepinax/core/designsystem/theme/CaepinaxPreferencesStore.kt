@@ -106,7 +106,19 @@ class CaepinaxPreferencesStore(
             headingReference = HeadingReferencePreference.fromStoredName(prefs[KEY_HEADING_REFERENCE]),
             activeWaypointId = prefs[KEY_ACTIVE_WAYPOINT_ID]?.takeIf { it.isNotBlank() },
             arrivalProximityMeters = (prefs[KEY_ARRIVAL_PROXIMITY_M] ?: ARRIVAL_PROXIMITY_DEFAULT_M)
-                .coerceIn(ARRIVAL_PROXIMITY_MIN_M, ARRIVAL_PROXIMITY_MAX_M)
+                .coerceIn(ARRIVAL_PROXIMITY_MIN_M, ARRIVAL_PROXIMITY_MAX_M),
+            mapLayers = MapLayerVisibility(
+                showSavedWaypoints = prefs[KEY_LAYER_WAYPOINTS] ?: true,
+                showWaypointLabels = prefs[KEY_LAYER_WAYPOINT_LABELS] ?: true,
+                showUserLocationAndAccuracy = prefs[KEY_LAYER_USER_LOCATION] ?: true,
+                showRoadsAndBuildings = prefs[KEY_LAYER_ROADS_BUILDINGS] ?: true,
+                showGeographicLabels = prefs[KEY_LAYER_GEO_LABELS] ?: true,
+                showWaterAndNatural = prefs[KEY_LAYER_WATER_NATURAL] ?: true,
+                showAdminBoundaries = prefs[KEY_LAYER_ADMIN_BOUNDARIES] ?: true,
+                showDirectNavigation = prefs[KEY_LAYER_DIRECT_NAV] ?: true,
+                showCoordinateGrid = prefs[KEY_LAYER_COORD_GRID] ?: true
+            ),
+            showDemoBasemap = prefs[KEY_SHOW_DEMO_BASEMAP] ?: true
         )
     }
 
@@ -395,6 +407,30 @@ class CaepinaxPreferencesStore(
         }
     }
 
+    suspend fun setMapLayerVisibility(layers: MapLayerVisibility) {
+        editDurably { prefs ->
+            prefs[KEY_LAYER_WAYPOINTS] = layers.showSavedWaypoints
+            prefs[KEY_LAYER_WAYPOINT_LABELS] = layers.showWaypointLabels
+            prefs[KEY_LAYER_USER_LOCATION] = layers.showUserLocationAndAccuracy
+            prefs[KEY_LAYER_ROADS_BUILDINGS] = layers.showRoadsAndBuildings
+            prefs[KEY_LAYER_GEO_LABELS] = layers.showGeographicLabels
+            prefs[KEY_LAYER_WATER_NATURAL] = layers.showWaterAndNatural
+            prefs[KEY_LAYER_ADMIN_BOUNDARIES] = layers.showAdminBoundaries
+            prefs[KEY_LAYER_DIRECT_NAV] = layers.showDirectNavigation
+            prefs[KEY_LAYER_COORD_GRID] = layers.showCoordinateGrid
+        }
+    }
+
+    suspend fun resetMapLayerDefaults() {
+        setMapLayerVisibility(MapLayerVisibility())
+    }
+
+    suspend fun setShowDemoBasemap(enabled: Boolean) {
+        editDurably { prefs ->
+            prefs[KEY_SHOW_DEMO_BASEMAP] = enabled
+        }
+    }
+
     suspend fun resetAppearanceDefaults() {
         withContext(Dispatchers.IO + NonCancellable) {
             withTimeout(WRITE_TIMEOUT_MS) {
@@ -444,6 +480,16 @@ class CaepinaxPreferencesStore(
         private val KEY_HEADING_REFERENCE = stringPreferencesKey("heading_reference")
         private val KEY_ACTIVE_WAYPOINT_ID = stringPreferencesKey("active_waypoint_id")
         private val KEY_ARRIVAL_PROXIMITY_M = intPreferencesKey("arrival_proximity_m")
+        private val KEY_LAYER_WAYPOINTS = booleanPreferencesKey("map_layer_waypoints")
+        private val KEY_LAYER_WAYPOINT_LABELS = booleanPreferencesKey("map_layer_waypoint_labels")
+        private val KEY_LAYER_USER_LOCATION = booleanPreferencesKey("map_layer_user_location")
+        private val KEY_LAYER_ROADS_BUILDINGS = booleanPreferencesKey("map_layer_roads_buildings")
+        private val KEY_LAYER_GEO_LABELS = booleanPreferencesKey("map_layer_geo_labels")
+        private val KEY_LAYER_WATER_NATURAL = booleanPreferencesKey("map_layer_water_natural")
+        private val KEY_LAYER_ADMIN_BOUNDARIES = booleanPreferencesKey("map_layer_admin_boundaries")
+        private val KEY_LAYER_DIRECT_NAV = booleanPreferencesKey("map_layer_direct_nav")
+        private val KEY_LAYER_COORD_GRID = booleanPreferencesKey("map_layer_coord_grid")
+        private val KEY_SHOW_DEMO_BASEMAP = booleanPreferencesKey("map_show_demo_basemap")
 
         @Volatile
         private var instance: CaepinaxPreferencesStore? = null

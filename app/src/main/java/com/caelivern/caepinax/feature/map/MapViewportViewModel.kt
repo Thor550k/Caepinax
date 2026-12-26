@@ -14,6 +14,7 @@ import com.caelivern.caepinax.core.map.MapStyleTheme
 import com.caelivern.caepinax.core.map.MapViewportContract
 import com.caelivern.caepinax.core.map.MapViewportController
 import com.caelivern.caepinax.core.map.MapViewportState
+import com.caelivern.caepinax.core.offline.GeoBounds
 import com.caelivern.caepinax.core.waypoints.model.Waypoint
 import kotlinx.coroutines.flow.StateFlow
 
@@ -107,6 +108,11 @@ class MapViewportViewModel(
         persistDurable()
     }
 
+    override fun focusOnBounds(bounds: GeoBounds, animate: Boolean) {
+        controller.focusOnBounds(bounds, animate)
+        persistDurable()
+    }
+
     override fun selectWaypoint(waypointId: String?) {
         controller.selectWaypoint(waypointId)
         persistDurable()
@@ -115,6 +121,14 @@ class MapViewportViewModel(
     override fun clearSelectedWaypoint() {
         controller.clearSelectedWaypoint()
         persistDurable()
+    }
+
+    override fun selectMapCoordinate(point: GeoPoint?) {
+        controller.selectMapCoordinate(point)
+    }
+
+    override fun clearDropCoordinate() {
+        controller.clearDropCoordinate()
     }
 
     override fun consumeCommand(requestId: Long) {

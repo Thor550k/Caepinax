@@ -1,6 +1,7 @@
 package com.caelivern.caepinax.core.map
 
 import com.caelivern.caepinax.core.location.GeoPoint
+import com.caelivern.caepinax.core.offline.GeoBounds
 import com.caelivern.caepinax.core.waypoints.model.Waypoint
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -212,15 +213,45 @@ class MapViewportController(
         )
     }
 
+    override fun focusOnBounds(bounds: GeoBounds, animate: Boolean) {
+        val center = bounds.center()
+        val span = maxOf(bounds.maxLat - bounds.minLat, bounds.maxLon - bounds.minLon).coerceAtLeast(0.001)
+        val approxZoom = (kotlin.math.log2(360.0 / span) - 0.6).coerceIn(2.0, 15.0)
+        val target = MapCameraPosition.normalized(
+            latitude = center.latitude,
+            longitude = center.longitude,
+            zoom = approxZoom,
+            bearingDegrees = 0.0,
+            pitchDegrees = 0.0
+        )
+        applyProgrammaticCamera(target, mode = MapCameraMode.FREE, animate = animate)
+    }
+
     override fun selectWaypoint(waypointId: String?) {
         _state.update { current ->
             if (current.durable.selectedWaypointId == waypointId) current
-            else current.copy(durable = current.durable.copy(selectedWaypointId = waypointId))
+            else current.copy(
+                durable = current.durable.copy(selectedWaypointId = waypointId),
+                transient = current.transient.copy(pendingDropCoordinate = null)
+            )
         }
     }
 
     override fun clearSelectedWaypoint() {
         selectWaypoint(null)
+    }
+
+    override fun selectMapCoordinate(point: GeoPoint?) {
+        _state.update { current ->
+            current.copy(
+                durable = if (point != null) current.durable.copy(selectedWaypointId = null) else current.durable,
+                transient = current.transient.copy(pendingDropCoordinate = point)
+            )
+        }
+    }
+
+    override fun clearDropCoordinate() {
+        selectMapCoordinate(null)
     }
 
     override fun consumeCommand(requestId: Long) {

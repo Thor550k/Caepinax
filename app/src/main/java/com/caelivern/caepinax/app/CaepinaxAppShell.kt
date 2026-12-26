@@ -44,6 +44,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
@@ -73,9 +74,15 @@ import com.caelivern.caepinax.core.designsystem.theme.LocalCaepinaxTheme
 import com.caelivern.caepinax.core.designsystem.theme.SafeFontScope
 import com.caelivern.caepinax.core.designsystem.theme.TabAnimationChoice
 import com.caelivern.caepinax.core.navigation.DirectNavigationCalculator
+import com.caelivern.caepinax.core.map.EnabledRegionSource
+import com.caelivern.caepinax.core.map.OfflineMapStyleBuilder
+import com.caelivern.caepinax.core.offline.LocalOfflineRegionRepository
+import com.caelivern.caepinax.core.offline.OfflineRegionRepository
 import com.caelivern.caepinax.core.waypoints.data.RoomWaypointRepository
 import com.caelivern.caepinax.core.waypoints.data.WaypointRepository
 import com.caelivern.caepinax.core.waypoints.data.local.CaepinaxDatabase
+import com.caelivern.caepinax.core.waypoints.model.Waypoint
+import com.caelivern.caepinax.core.waypoints.model.WaypointProvenance
 import com.caelivern.caepinax.feature.compass.CompassScreen
 import com.caelivern.caepinax.feature.compass.LocalCaepinaxCompass
 import com.caelivern.caepinax.feature.compass.LocalCaepinaxHeadingPreference
@@ -83,6 +90,9 @@ import com.caelivern.caepinax.feature.location.LocalCaepinaxLocation
 import com.caelivern.caepinax.feature.map.MapPhase1Screen
 import com.caelivern.caepinax.feature.map.MapViewportViewModel
 import com.caelivern.caepinax.feature.offline.OfflinePhase1Screen
+import com.caelivern.caepinax.feature.offline.OfflineRegionsViewModel
+import kotlinx.coroutines.launch
+import java.util.UUID
 import com.caelivern.caepinax.feature.settings.SettingsScreen
 import com.caelivern.caepinax.feature.waypoints.WaypointsScreen
 import com.caelivern.caepinax.feature.waypoints.WaypointsViewModel
@@ -105,14 +115,21 @@ fun CaepinaxAppShell(
     onImportedFontActivated: (String, FontFamily?) -> Unit,
     modifier: Modifier = Modifier,
     onActiveTabChanged: (CaepinaxTab) -> Unit = {},
-    waypointRepository: WaypointRepository? = null
+    waypointRepository: WaypointRepository? = null,
+    offlineRegionRepository: OfflineRegionRepository? = null
 ) {
     val context = LocalContext.current
     val resolvedWaypointRepository = remember(waypointRepository, context) {
         waypointRepository ?: RoomWaypointRepository(CaepinaxDatabase.getInstance(context.applicationContext))
     }
+    val resolvedOfflineRepo = remember(offlineRegionRepository, context) {
+        offlineRegionRepository ?: LocalOfflineRegionRepository(context.applicationContext.filesDir)
+    }
     val waypointsViewModel: WaypointsViewModel = viewModel(
         factory = WaypointsViewModel.Factory(resolvedWaypointRepository, preferencesStore)
+    )
+    val offlineRegionsViewModel: OfflineRegionsViewModel = viewModel(
+        factory = OfflineRegionsViewModel.Factory(resolvedOfflineRepo)
     )
     val mapViewportViewModel: MapViewportViewModel = viewModel(
         factory = MapViewportViewModel.Factory
@@ -171,6 +188,8 @@ fun CaepinaxAppShell(
                 snapshot = snapshot,
                 preferencesStore = preferencesStore,
                 waypointsViewModel = waypointsViewModel,
+                offlineRegionsViewModel = offlineRegionsViewModel,
+                waypointRepository = resolvedWaypointRepository,
                 mapViewportViewModel = mapViewportViewModel,
                 onImportedFontActivated = onImportedFontActivated,
                 stateHolder = stateHolder,
@@ -236,6 +255,8 @@ private fun CaepinaxTabContent(
     snapshot: CaepinaxPreferencesSnapshot,
     preferencesStore: CaepinaxPreferencesStore,
     waypointsViewModel: WaypointsViewModel,
+    offlineRegionsViewModel: OfflineRegionsViewModel,
+    waypointRepository: WaypointRepository,
     mapViewportViewModel: MapViewportViewModel,
     onImportedFontActivated: (String, FontFamily?) -> Unit,
     stateHolder: androidx.compose.runtime.saveable.SaveableStateHolder,
@@ -283,6 +304,13 @@ private fun CaepinaxTabContent(
             when (tab) {
                 CaepinaxTab.MAP -> {
                     val wpState by waypointsViewModel.uiState.collectAsState()
+                    val allRegions by offlineRegionsViewModel.regions.collectAsState()
+                    val scope = rememberCoroutineScope()
+                    val enabledRegionSources = remember(allRegions) {
+                        allRegions.filter { it.enabled }.map { region ->
+                            EnabledRegionSource(region, offlineRegionsViewModel.resolveRegionFile(region).absolutePath)
+                        }
+                    }
                     val activeWp = wpState.activeWaypointId?.let { id ->
                         wpState.allWaypoints.firstOrNull { it.id == id }
                     }
@@ -307,7 +335,25 @@ private fun CaepinaxTabContent(
                         waypoints = wpState.allWaypoints,
                         onSetActiveDestination = { id -> waypointsViewModel.setActiveDestination(id) },
                         viewportContract = mapViewportViewModel,
-                        arrivalProximityMeters = snapshot.arrivalProximityMeters
+                        arrivalProximityMeters = snapshot.arrivalProximityMeters,
+                        enabledRegions = enabledRegionSources,
+                        showDemoBasemap = snapshot.showDemoBasemap,
+                        layerVisibility = snapshot.mapLayers,
+                        onCreateWaypointAtCoordinate = { name, pt ->
+                            scope.launch {
+                                val now = System.currentTimeMillis()
+                                val wp = Waypoint(
+                                    id = UUID.randomUUID().toString(),
+                                    name = name,
+                                    point = pt,
+                                    provenance = WaypointProvenance.MANUAL_ENTRY,
+                                    createdAtEpochMs = now,
+                                    updatedAtEpochMs = now
+                                )
+                                waypointRepository.save(wp)
+                                mapViewportViewModel.selectWaypoint(wp.id)
+                            }
+                        }
                     )
                 }
 
@@ -338,9 +384,28 @@ private fun CaepinaxTabContent(
                     )
                 }
 
-                CaepinaxTab.OFFLINE -> OfflinePhase1Screen(
-                    bottomContentPaddingDp = bottomContentPaddingDp
-                )
+                CaepinaxTab.OFFLINE -> {
+                    val allRegions by offlineRegionsViewModel.regions.collectAsState()
+                    val vpState by mapViewportViewModel.state.collectAsState()
+                    val coverage = remember(vpState.durable.camera.center, allRegions, snapshot.showDemoBasemap) {
+                        OfflineMapStyleBuilder.computeCoverageStatus(
+                            center = vpState.durable.camera.center,
+                            enabledRegions = allRegions,
+                            demoBasemapEnabled = snapshot.showDemoBasemap
+                        )
+                    }
+                    OfflinePhase1Screen(
+                        bottomContentPaddingDp = bottomContentPaddingDp,
+                        viewModel = offlineRegionsViewModel,
+                        preferencesStore = preferencesStore,
+                        showDemoBasemap = snapshot.showDemoBasemap,
+                        coverageStatus = coverage,
+                        onViewRegionOnMap = { region ->
+                            mapViewportViewModel.focusOnBounds(region.bounds)
+                            onNavigateTab(CaepinaxTab.MAP)
+                        }
+                    )
+                }
 
                 CaepinaxTab.SETTINGS -> SafeFontScope {
                     SettingsScreen(

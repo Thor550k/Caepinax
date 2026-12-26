@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -39,7 +41,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import com.caelivern.caepinax.core.designsystem.components.CaepinaxOptionButton
+import com.caelivern.caepinax.core.designsystem.components.CaepinaxTextField
+import com.caelivern.caepinax.core.designsystem.components.CaepinaxToggleCard
 import com.caelivern.caepinax.core.designsystem.icons.CartoGlyph
 import com.caelivern.caepinax.core.designsystem.icons.CartoSymbol
 import com.caelivern.caepinax.core.designsystem.icons.NexusIconBadge
@@ -51,24 +56,29 @@ import com.caelivern.caepinax.core.designsystem.theme.LocalCaepinaxCoordFormat
 import com.caelivern.caepinax.core.designsystem.theme.LocalCaepinaxMotion
 import com.caelivern.caepinax.core.designsystem.theme.LocalCaepinaxTheme
 import com.caelivern.caepinax.core.designsystem.theme.LocalCaepinaxUnits
+import com.caelivern.caepinax.core.designsystem.theme.MapLayerVisibility
 import com.caelivern.caepinax.core.designsystem.theme.SafeFontScope
 import com.caelivern.caepinax.core.designsystem.theme.SurfaceMode
 import com.caelivern.caepinax.core.designsystem.theme.UnitSystem
 import com.caelivern.caepinax.core.designsystem.theme.colorFromHex
 import com.caelivern.caepinax.core.designsystem.typography.tabularTelemetryStyle
 import com.caelivern.caepinax.core.location.CoordinateFormatterRegistry
+import com.caelivern.caepinax.core.location.GeoPoint
 import com.caelivern.caepinax.core.location.LocationPresentation
 import com.caelivern.caepinax.core.location.LocationState
 import com.caelivern.caepinax.core.location.UnitFormatter
 import com.caelivern.caepinax.core.location.displaySampleOrNull
+import com.caelivern.caepinax.core.map.EnabledRegionSource
 import com.caelivern.caepinax.core.map.MapOverlayMapper
 import com.caelivern.caepinax.core.map.MapReadinessState
 import com.caelivern.caepinax.core.map.MapStyleTheme
 import com.caelivern.caepinax.core.map.MapViewportContract
 import com.caelivern.caepinax.core.map.MapViewportController
+import com.caelivern.caepinax.core.map.OfflineMapStyleBuilder
 import com.caelivern.caepinax.core.navigation.DirectNavigationCalculator
 import com.caelivern.caepinax.core.navigation.DirectNavigationState
 import com.caelivern.caepinax.core.navigation.NavigationLocationTrust
+import com.caelivern.caepinax.core.offline.CoverageStatus
 import com.caelivern.caepinax.core.waypoints.model.Waypoint
 import com.caelivern.caepinax.feature.compass.LocalCaepinaxCompass
 import com.caelivern.caepinax.feature.compass.LocalCaepinaxHeadingPreference
@@ -104,7 +114,11 @@ fun MapPhase1Screen(
     waypoints: List<Waypoint> = emptyList(),
     onSetActiveDestination: (String?) -> Unit = {},
     viewportContract: MapViewportContract? = null,
-    arrivalProximityMeters: Int = 25
+    arrivalProximityMeters: Int = 25,
+    enabledRegions: List<EnabledRegionSource> = emptyList(),
+    showDemoBasemap: Boolean = true,
+    layerVisibility: MapLayerVisibility = MapLayerVisibility(),
+    onCreateWaypointAtCoordinate: (String, GeoPoint) -> Unit = { _, _ -> }
 ) {
     val tokens = LocalCaepinaxTheme.current
     val unitSystem = LocalCaepinaxUnits.current
@@ -144,17 +158,35 @@ fun MapPhase1Screen(
         )
     }
 
+    // Evict stale waypoint selection automatically when a waypoint is deleted.
+    LaunchedEffect(waypoints, viewportState.durable.selectedWaypointId) {
+        val selId = viewportState.durable.selectedWaypointId
+        if (selId != null && waypoints.none { it.id == selId }) {
+            controller.clearSelectedWaypoint()
+        }
+    }
+
     val selectedWaypoint = remember(viewportState.durable.selectedWaypointId, waypoints) {
         viewportState.durable.selectedWaypointId?.let { id -> waypoints.firstOrNull { it.id == id } }
     }
+    val pendingDrop = viewportState.transient.pendingDropCoordinate
 
     var showGpsDetail by rememberSaveable { mutableStateOf(false) }
+    var showLayerManager by rememberSaveable { mutableStateOf(false) }
+    var dropWaypointName by rememberSaveable { mutableStateOf("") }
     val locationTone = LocationPresentation.status(locationState, unitSystem).tone
     val locateTint = statusToneColor(locationTone, tokens)
     val telemetryView = LocationPresentation.telemetry(locationState, unitSystem, coordFormat)
     val userPoint = locationState.displaySampleOrNull()?.point
     val useFallback = rendererMode == MapRendererMode.SIMULATED_FALLBACK ||
         viewportState.transient.readiness is MapReadinessState.Fallback
+    val coverageStatus = remember(viewportState.durable.camera.center, enabledRegions, showDemoBasemap) {
+        OfflineMapStyleBuilder.computeCoverageStatus(
+            center = viewportState.durable.camera.center,
+            enabledRegions = enabledRegions.map { it.region },
+            demoBasemapEnabled = showDemoBasemap
+        )
+    }
 
     if (showGpsDetail) {
         GpsTelemetryDialog(
@@ -162,6 +194,19 @@ fun MapPhase1Screen(
             units = unitSystem,
             format = coordFormat,
             onDismiss = { showGpsDetail = false }
+        )
+    }
+
+    if (showLayerManager) {
+        MapLayerManagerDialog(
+            visibility = layerVisibility,
+            onUpdate = { updated ->
+                scope.launch { preferencesStore.setMapLayerVisibility(updated) }
+            },
+            onResetDefaults = {
+                scope.launch { preferencesStore.resetMapLayerDefaults() }
+            },
+            onDismiss = { showLayerManager = false }
         )
     }
 
@@ -183,7 +228,10 @@ fun MapPhase1Screen(
                 overlaySnapshot = overlaySnapshot,
                 styleTheme = styleTheme,
                 reduceMotion = motion.reduceMotion,
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier.fillMaxSize(),
+                enabledRegions = enabledRegions,
+                showDemoBasemap = showDemoBasemap,
+                layerVisibility = layerVisibility
             )
         }
 
@@ -220,12 +268,21 @@ fun MapPhase1Screen(
                         modifier = Modifier.weight(1f)
                     )
                     Spacer(modifier = Modifier.width(10.dp))
-                    CartoGlyph(
-                        symbol = CartoSymbol.Layers,
-                        tint = tokens.accentGraphic,
-                        size = 20.dp,
-                        describe = true
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clickable(role = Role.Button) { showLayerManager = true }
+                            .testTag("map_layers_button")
+                            .semantics { contentDescription = "Open map layer manager" },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CartoGlyph(
+                            symbol = CartoSymbol.Layers,
+                            tint = tokens.accentGraphic,
+                            size = 20.dp,
+                            describe = false
+                        )
+                    }
                 }
             }
 
@@ -349,13 +406,17 @@ fun MapPhase1Screen(
                 }
             }
 
-            // Status / Data Disclosure Pill
+            // Status / Coverage / Data Disclosure Pill
             if (!immersiveMode) {
                 val readiness = viewportState.transient.readiness
                 val label = when {
                     useFallback -> "Fallback Grid · Renderer Unavailable"
-                    readiness is MapReadinessState.Ready && readiness.firstFrameRendered -> "DEMO DATA · Synthetic Offline Fixture"
-                    else -> "Loading offline map…"
+                    readiness !is MapReadinessState.Ready || !readiness.firstFrameRendered -> "Loading offline map…"
+                    coverageStatus is CoverageStatus.CoveredByRegions ->
+                        "Offline: ${coverageStatus.regionNames.first()}"
+                    coverageStatus is CoverageStatus.MissingCoverage ->
+                        "No Offline Coverage Here"
+                    else -> "DEMO DATA · Synthetic Offline Fixture"
                 }
                 val tag = when {
                     useFallback -> "map_fallback_badge"
@@ -375,7 +436,7 @@ fun MapPhase1Screen(
                             text = label,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = if (useFallback) tokens.telemetryWarning else tokens.secondaryInk,
+                            color = if (useFallback || coverageStatus is CoverageStatus.MissingCoverage) tokens.telemetryWarning else tokens.secondaryInk,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -472,8 +533,65 @@ fun MapPhase1Screen(
                 }
             }
 
-            // Bottom-Left: Waypoint Inspector OR Scale & Coordinate Readout Pill
-            if (selectedWaypoint != null) {
+            // Bottom-Left: Coordinate Drop Creator OR Waypoint Inspector OR Scale & Coordinate Readout Pill
+            if (pendingDrop != null) {
+                SafeFontScope {
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .navigationBarsPadding()
+                            .padding(start = 12.dp, end = 76.dp, bottom = (bottomBarClearanceDp + 12).dp)
+                            .fillMaxWidth()
+                            .caepinaxMapHudSurface(shape = CaepinaxSurfaceDefaults.HudShape, active = true)
+                            .padding(12.dp)
+                            .testTag("map_drop_waypoint_card"),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = "New Waypoint at Map Coordinate",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = tokens.accentHeading
+                        )
+                        Text(
+                            text = CoordinateFormatterRegistry.Default.format(pendingDrop, coordFormat).combined,
+                            style = tabularTelemetryStyle(fontSizeSp = 11f),
+                            color = tokens.accentText
+                        )
+                        CaepinaxTextField(
+                            label = "Name",
+                            value = dropWaypointName,
+                            onValueChange = { dropWaypointName = it },
+                            placeholder = "Dropped Pin",
+                            limit = 80,
+                            modifier = Modifier.testTag("map_drop_wp_name")
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            CaepinaxOptionButton(
+                                text = "Save Waypoint",
+                                selected = true,
+                                onClick = {
+                                    onCreateWaypointAtCoordinate(
+                                        dropWaypointName.trim().ifBlank { "Dropped Pin" },
+                                        pendingDrop
+                                    )
+                                    dropWaypointName = ""
+                                    controller.clearDropCoordinate()
+                                },
+                                modifier = Modifier.testTag("map_drop_wp_save")
+                            )
+                            CaepinaxOptionButton(
+                                text = "Cancel",
+                                onClick = {
+                                    dropWaypointName = ""
+                                    controller.clearDropCoordinate()
+                                },
+                                modifier = Modifier.testTag("map_drop_wp_cancel")
+                            )
+                        }
+                    }
+                }
+            } else if (selectedWaypoint != null) {
                 val activeId = (navigationState as? DirectNavigationState.Active)?.waypoint?.id
                 val isActive = selectedWaypoint.id == activeId
                 val wpNav = DirectNavigationCalculator.compute(
@@ -714,6 +832,120 @@ fun CartographicGraticuleCanvas(modifier: Modifier = Modifier) {
             )
             y += spacing
             row++
+        }
+    }
+}
+
+@Composable
+private fun MapLayerManagerDialog(
+    visibility: MapLayerVisibility,
+    onUpdate: (MapLayerVisibility) -> Unit,
+    onResetDefaults: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val tokens = LocalCaepinaxTheme.current
+    Dialog(onDismissRequest = onDismiss) {
+        SafeFontScope {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .caepinaxMapHudSurface()
+                    .padding(16.dp)
+                    .verticalScroll(rememberScrollState())
+                    .testTag("map_layer_manager"),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = "Map Layers",
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = tokens.accentHeading
+                )
+                Text(
+                    text = "Toggle overlays independently without reloading offline map tiles.",
+                    fontSize = 12.sp,
+                    color = tokens.secondaryInk
+                )
+                CaepinaxToggleCard(
+                    title = "Saved Waypoints",
+                    description = "Vesper Nexus marker badges",
+                    checked = visibility.showSavedWaypoints,
+                    onCheckedChange = { onUpdate(visibility.copy(showSavedWaypoints = it)) },
+                    modifier = Modifier.testTag("map_layer_toggle_waypoints")
+                )
+                CaepinaxToggleCard(
+                    title = "Waypoint Labels",
+                    description = "Names beneath waypoint markers",
+                    checked = visibility.showWaypointLabels,
+                    onCheckedChange = { onUpdate(visibility.copy(showWaypointLabels = it)) },
+                    modifier = Modifier.testTag("map_layer_toggle_waypoint_labels")
+                )
+                CaepinaxToggleCard(
+                    title = "Location & Accuracy Ring",
+                    description = "User puck and GNSS uncertainty circle",
+                    checked = visibility.showUserLocationAndAccuracy,
+                    onCheckedChange = { onUpdate(visibility.copy(showUserLocationAndAccuracy = it)) },
+                    modifier = Modifier.testTag("map_layer_toggle_user_location")
+                )
+                CaepinaxToggleCard(
+                    title = "Direct Navigation Line",
+                    description = "Dashed straight-line bearing to active waypoint",
+                    checked = visibility.showDirectNavigation,
+                    onCheckedChange = { onUpdate(visibility.copy(showDirectNavigation = it)) },
+                    modifier = Modifier.testTag("map_layer_toggle_direct_nav")
+                )
+                CaepinaxToggleCard(
+                    title = "Roads & Buildings",
+                    description = "Highways, trails, and building footprints",
+                    checked = visibility.showRoadsAndBuildings,
+                    onCheckedChange = { onUpdate(visibility.copy(showRoadsAndBuildings = it)) },
+                    modifier = Modifier.testTag("map_layer_toggle_roads")
+                )
+                CaepinaxToggleCard(
+                    title = "Water & Natural Features",
+                    description = "Lakes, waterways, forests, parks, and landuse",
+                    checked = visibility.showWaterAndNatural,
+                    onCheckedChange = { onUpdate(visibility.copy(showWaterAndNatural = it)) },
+                    modifier = Modifier.testTag("map_layer_toggle_water")
+                )
+                CaepinaxToggleCard(
+                    title = "Geographic Labels",
+                    description = "Place names, POIs, and landmark labels",
+                    checked = visibility.showGeographicLabels,
+                    onCheckedChange = { onUpdate(visibility.copy(showGeographicLabels = it)) },
+                    modifier = Modifier.testTag("map_layer_toggle_geo_labels")
+                )
+                CaepinaxToggleCard(
+                    title = "Administrative Boundaries",
+                    description = "County, park, and regional borders",
+                    checked = visibility.showAdminBoundaries,
+                    onCheckedChange = { onUpdate(visibility.copy(showAdminBoundaries = it)) },
+                    modifier = Modifier.testTag("map_layer_toggle_boundaries")
+                )
+                CaepinaxToggleCard(
+                    title = "Coordinate Grid",
+                    description = "Reference graticule lines",
+                    checked = visibility.showCoordinateGrid,
+                    onCheckedChange = { onUpdate(visibility.copy(showCoordinateGrid = it)) },
+                    modifier = Modifier.testTag("map_layer_toggle_grid")
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    CaepinaxOptionButton(
+                        text = "Restore Defaults",
+                        onClick = onResetDefaults,
+                        modifier = Modifier.testTag("map_layers_reset")
+                    )
+                    CaepinaxOptionButton(
+                        text = "Close",
+                        selected = true,
+                        onClick = onDismiss,
+                        modifier = Modifier.testTag("map_layers_close")
+                    )
+                }
+            }
         }
     }
 }
