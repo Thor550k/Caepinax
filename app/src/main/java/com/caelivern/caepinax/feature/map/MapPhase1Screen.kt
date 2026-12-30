@@ -52,11 +52,15 @@ import com.caelivern.caepinax.core.designsystem.surface.CaepinaxSurfaceDefaults
 import com.caelivern.caepinax.core.designsystem.surface.caepinaxCanvas
 import com.caelivern.caepinax.core.designsystem.surface.caepinaxMapHudSurface
 import com.caelivern.caepinax.core.designsystem.theme.CaepinaxPreferencesStore
+import com.caelivern.caepinax.core.designsystem.theme.CartographicPreset
 import com.caelivern.caepinax.core.designsystem.theme.LocalCaepinaxCoordFormat
 import com.caelivern.caepinax.core.designsystem.theme.LocalCaepinaxMotion
 import com.caelivern.caepinax.core.designsystem.theme.LocalCaepinaxTheme
 import com.caelivern.caepinax.core.designsystem.theme.LocalCaepinaxUnits
+import com.caelivern.caepinax.core.designsystem.theme.MapCartographyConfig
+import com.caelivern.caepinax.core.designsystem.theme.MapLabelDensity
 import com.caelivern.caepinax.core.designsystem.theme.MapLayerVisibility
+import com.caelivern.caepinax.core.designsystem.theme.MapMarkerScale
 import com.caelivern.caepinax.core.designsystem.theme.SafeFontScope
 import com.caelivern.caepinax.core.designsystem.theme.SurfaceMode
 import com.caelivern.caepinax.core.designsystem.theme.UnitSystem
@@ -118,6 +122,7 @@ fun MapPhase1Screen(
     enabledRegions: List<EnabledRegionSource> = emptyList(),
     showDemoBasemap: Boolean = true,
     layerVisibility: MapLayerVisibility = MapLayerVisibility(),
+    cartography: MapCartographyConfig = MapCartographyConfig(),
     onCreateWaypointAtCoordinate: (String, GeoPoint) -> Unit = { _, _ -> }
 ) {
     val tokens = LocalCaepinaxTheme.current
@@ -200,11 +205,21 @@ fun MapPhase1Screen(
     if (showLayerManager) {
         MapLayerManagerDialog(
             visibility = layerVisibility,
+            cartography = cartography,
             onUpdate = { updated ->
                 scope.launch { preferencesStore.setMapLayerVisibility(updated) }
             },
             onResetDefaults = {
                 scope.launch { preferencesStore.resetMapLayerDefaults() }
+            },
+            onUpdateCartography = { updated ->
+                scope.launch { preferencesStore.setMapCartography(updated) }
+            },
+            onApplyPreset = { preset ->
+                scope.launch { preferencesStore.applyCartographicPreset(preset) }
+            },
+            onResetCartographyDefaults = {
+                scope.launch { preferencesStore.resetMapCartographyDefaults() }
             },
             onDismiss = { showLayerManager = false }
         )
@@ -231,7 +246,8 @@ fun MapPhase1Screen(
                 modifier = Modifier.fillMaxSize(),
                 enabledRegions = enabledRegions,
                 showDemoBasemap = showDemoBasemap,
-                layerVisibility = layerVisibility
+                layerVisibility = layerVisibility,
+                cartography = cartography
             )
         }
 
@@ -836,14 +852,22 @@ fun CartographicGraticuleCanvas(modifier: Modifier = Modifier) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun MapLayerManagerDialog(
     visibility: MapLayerVisibility,
+    cartography: MapCartographyConfig,
     onUpdate: (MapLayerVisibility) -> Unit,
     onResetDefaults: () -> Unit,
+    onUpdateCartography: (MapCartographyConfig) -> Unit,
+    onApplyPreset: (CartographicPreset) -> Unit,
+    onResetCartographyDefaults: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val tokens = LocalCaepinaxTheme.current
+    var activeTab by rememberSaveable { mutableStateOf("layers") }
+    val safe = cartography.sanitized()
+
     Dialog(onDismissRequest = onDismiss) {
         SafeFontScope {
             Column(
@@ -856,96 +880,255 @@ private fun MapLayerManagerDialog(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
-                    text = "Map Layers",
+                    text = "Map Customization",
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
                     color = tokens.accentHeading
                 )
-                Text(
-                    text = "Toggle overlays independently without reloading offline map tiles.",
-                    fontSize = 12.sp,
-                    color = tokens.secondaryInk
-                )
-                CaepinaxToggleCard(
-                    title = "Saved Waypoints",
-                    description = "Vesper Nexus marker badges",
-                    checked = visibility.showSavedWaypoints,
-                    onCheckedChange = { onUpdate(visibility.copy(showSavedWaypoints = it)) },
-                    modifier = Modifier.testTag("map_layer_toggle_waypoints")
-                )
-                CaepinaxToggleCard(
-                    title = "Waypoint Labels",
-                    description = "Names beneath waypoint markers",
-                    checked = visibility.showWaypointLabels,
-                    onCheckedChange = { onUpdate(visibility.copy(showWaypointLabels = it)) },
-                    modifier = Modifier.testTag("map_layer_toggle_waypoint_labels")
-                )
-                CaepinaxToggleCard(
-                    title = "Location & Accuracy Ring",
-                    description = "User puck and GNSS uncertainty circle",
-                    checked = visibility.showUserLocationAndAccuracy,
-                    onCheckedChange = { onUpdate(visibility.copy(showUserLocationAndAccuracy = it)) },
-                    modifier = Modifier.testTag("map_layer_toggle_user_location")
-                )
-                CaepinaxToggleCard(
-                    title = "Direct Navigation Line",
-                    description = "Dashed straight-line bearing to active waypoint",
-                    checked = visibility.showDirectNavigation,
-                    onCheckedChange = { onUpdate(visibility.copy(showDirectNavigation = it)) },
-                    modifier = Modifier.testTag("map_layer_toggle_direct_nav")
-                )
-                CaepinaxToggleCard(
-                    title = "Roads & Buildings",
-                    description = "Highways, trails, and building footprints",
-                    checked = visibility.showRoadsAndBuildings,
-                    onCheckedChange = { onUpdate(visibility.copy(showRoadsAndBuildings = it)) },
-                    modifier = Modifier.testTag("map_layer_toggle_roads")
-                )
-                CaepinaxToggleCard(
-                    title = "Water & Natural Features",
-                    description = "Lakes, waterways, forests, parks, and landuse",
-                    checked = visibility.showWaterAndNatural,
-                    onCheckedChange = { onUpdate(visibility.copy(showWaterAndNatural = it)) },
-                    modifier = Modifier.testTag("map_layer_toggle_water")
-                )
-                CaepinaxToggleCard(
-                    title = "Geographic Labels",
-                    description = "Place names, POIs, and landmark labels",
-                    checked = visibility.showGeographicLabels,
-                    onCheckedChange = { onUpdate(visibility.copy(showGeographicLabels = it)) },
-                    modifier = Modifier.testTag("map_layer_toggle_geo_labels")
-                )
-                CaepinaxToggleCard(
-                    title = "Administrative Boundaries",
-                    description = "County, park, and regional borders",
-                    checked = visibility.showAdminBoundaries,
-                    onCheckedChange = { onUpdate(visibility.copy(showAdminBoundaries = it)) },
-                    modifier = Modifier.testTag("map_layer_toggle_boundaries")
-                )
-                CaepinaxToggleCard(
-                    title = "Coordinate Grid",
-                    description = "Reference graticule lines",
-                    checked = visibility.showCoordinateGrid,
-                    onCheckedChange = { onUpdate(visibility.copy(showCoordinateGrid = it)) },
-                    modifier = Modifier.testTag("map_layer_toggle_grid")
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     CaepinaxOptionButton(
-                        text = "Restore Defaults",
-                        onClick = onResetDefaults,
-                        modifier = Modifier.testTag("map_layers_reset")
+                        text = "Layers",
+                        selected = activeTab == "layers",
+                        onClick = { activeTab = "layers" },
+                        modifier = Modifier.testTag("map_layers_tab_layers")
                     )
                     CaepinaxOptionButton(
-                        text = "Close",
-                        selected = true,
-                        onClick = onDismiss,
-                        modifier = Modifier.testTag("map_layers_close")
+                        text = "Style & Presets",
+                        selected = activeTab == "style",
+                        onClick = { activeTab = "style" },
+                        modifier = Modifier.testTag("map_layers_tab_style")
                     )
+                }
+
+                if (activeTab == "layers") {
+                    Text(
+                        text = "Toggle overlays independently without reloading offline map tiles.",
+                        fontSize = 12.sp,
+                        color = tokens.secondaryInk
+                    )
+                    CaepinaxToggleCard(
+                        title = "Saved Waypoints",
+                        description = "Vesper Nexus marker badges",
+                        checked = visibility.showSavedWaypoints,
+                        onCheckedChange = { onUpdate(visibility.copy(showSavedWaypoints = it)) },
+                        modifier = Modifier.testTag("map_layer_toggle_waypoints")
+                    )
+                    CaepinaxToggleCard(
+                        title = "Waypoint Labels",
+                        description = "Names beneath waypoint markers",
+                        checked = visibility.showWaypointLabels,
+                        onCheckedChange = { onUpdate(visibility.copy(showWaypointLabels = it)) },
+                        modifier = Modifier.testTag("map_layer_toggle_waypoint_labels")
+                    )
+                    CaepinaxToggleCard(
+                        title = "Location & Accuracy Ring",
+                        description = "User puck and GNSS uncertainty circle",
+                        checked = visibility.showUserLocationAndAccuracy,
+                        onCheckedChange = { onUpdate(visibility.copy(showUserLocationAndAccuracy = it)) },
+                        modifier = Modifier.testTag("map_layer_toggle_user_location")
+                    )
+                    CaepinaxToggleCard(
+                        title = "Direct Navigation Line",
+                        description = "Dashed straight-line bearing to active waypoint",
+                        checked = visibility.showDirectNavigation,
+                        onCheckedChange = { onUpdate(visibility.copy(showDirectNavigation = it)) },
+                        modifier = Modifier.testTag("map_layer_toggle_direct_nav")
+                    )
+                    CaepinaxToggleCard(
+                        title = "Roads & Buildings",
+                        description = "Highways, trails, and building footprints",
+                        checked = visibility.showRoadsAndBuildings,
+                        onCheckedChange = { onUpdate(visibility.copy(showRoadsAndBuildings = it)) },
+                        modifier = Modifier.testTag("map_layer_toggle_roads")
+                    )
+                    CaepinaxToggleCard(
+                        title = "Water & Natural Features",
+                        description = "Lakes, waterways, forests, parks, and landuse",
+                        checked = visibility.showWaterAndNatural,
+                        onCheckedChange = { onUpdate(visibility.copy(showWaterAndNatural = it)) },
+                        modifier = Modifier.testTag("map_layer_toggle_water")
+                    )
+                    CaepinaxToggleCard(
+                        title = "Geographic Labels",
+                        description = "Place names, POIs, and landmark labels",
+                        checked = visibility.showGeographicLabels,
+                        onCheckedChange = { onUpdate(visibility.copy(showGeographicLabels = it)) },
+                        modifier = Modifier.testTag("map_layer_toggle_geo_labels")
+                    )
+                    CaepinaxToggleCard(
+                        title = "Administrative Boundaries",
+                        description = "County, park, and regional borders",
+                        checked = visibility.showAdminBoundaries,
+                        onCheckedChange = { onUpdate(visibility.copy(showAdminBoundaries = it)) },
+                        modifier = Modifier.testTag("map_layer_toggle_boundaries")
+                    )
+                    CaepinaxToggleCard(
+                        title = "Coordinate Grid",
+                        description = "Reference graticule lines",
+                        checked = visibility.showCoordinateGrid,
+                        onCheckedChange = { onUpdate(visibility.copy(showCoordinateGrid = it)) },
+                        modifier = Modifier.testTag("map_layer_toggle_grid")
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        CaepinaxOptionButton(
+                            text = "Restore Defaults",
+                            onClick = onResetDefaults,
+                            modifier = Modifier.testTag("map_layers_reset")
+                        )
+                        CaepinaxOptionButton(
+                            text = "Close",
+                            selected = true,
+                            onClick = onDismiss,
+                            modifier = Modifier.testTag("map_layers_close")
+                        )
+                    }
+                } else {
+                    Column(
+                        modifier = Modifier.testTag("map_style_panel"),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "Appearance Presets",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = tokens.primaryInk
+                        )
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            CartographicPreset.entries.forEach { preset ->
+                                CaepinaxOptionButton(
+                                    text = preset.displayName,
+                                    selected = safe.preset == preset,
+                                    onClick = { onApplyPreset(preset) },
+                                    modifier = Modifier.testTag("map_preset_${preset.storedName.lowercase()}")
+                                )
+                            }
+                        }
+
+                        Text(
+                            text = "Label Density",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = tokens.primaryInk
+                        )
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            MapLabelDensity.entries.forEach { density ->
+                                CaepinaxOptionButton(
+                                    text = density.displayName,
+                                    selected = safe.labelDensity == density,
+                                    onClick = { onUpdateCartography(safe.copy(labelDensity = density)) },
+                                    modifier = Modifier.testTag("map_label_density_${density.storedName.lowercase()}")
+                                )
+                            }
+                        }
+
+                        CaepinaxToggleCard(
+                            title = "High-Contrast Labels",
+                            description = "Stronger text halos for bright outdoor glare",
+                            checked = safe.highContrastLabels,
+                            onCheckedChange = { onUpdateCartography(safe.copy(highContrastLabels = it)) },
+                            modifier = Modifier.testTag("map_high_contrast_labels")
+                        )
+
+                        Text(
+                            text = "Waypoint Marker Scale",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = tokens.primaryInk
+                        )
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            MapMarkerScale.entries.forEach { scale ->
+                                CaepinaxOptionButton(
+                                    text = scale.displayName,
+                                    selected = safe.markerScale == scale,
+                                    onClick = { onUpdateCartography(safe.copy(markerScale = scale)) },
+                                    modifier = Modifier.testTag("map_marker_scale_${scale.storedName.lowercase()}")
+                                )
+                            }
+                        }
+
+                        CartographyStepperRow(
+                            label = "Roads Opacity",
+                            valueText = "${(safe.roadsOpacity * 100).roundToInt()}%",
+                            onDecrease = { onUpdateCartography(safe.copy(roadsOpacity = safe.roadsOpacity - 0.1f)) },
+                            onIncrease = { onUpdateCartography(safe.copy(roadsOpacity = safe.roadsOpacity + 0.1f)) }
+                        )
+                        CartographyStepperRow(
+                            label = "Road Width",
+                            valueText = "%.1fx".format(safe.roadWidthMultiplier),
+                            onDecrease = { onUpdateCartography(safe.copy(roadWidthMultiplier = safe.roadWidthMultiplier - 0.1f)) },
+                            onIncrease = { onUpdateCartography(safe.copy(roadWidthMultiplier = safe.roadWidthMultiplier + 0.1f)) }
+                        )
+                        CartographyStepperRow(
+                            label = "Water Opacity",
+                            valueText = "${(safe.waterOpacity * 100).roundToInt()}%",
+                            onDecrease = { onUpdateCartography(safe.copy(waterOpacity = safe.waterOpacity - 0.1f)) },
+                            onIncrease = { onUpdateCartography(safe.copy(waterOpacity = safe.waterOpacity + 0.1f)) }
+                        )
+                        CartographyStepperRow(
+                            label = "Landcover Opacity",
+                            valueText = "${(safe.landcoverOpacity * 100).roundToInt()}%",
+                            onDecrease = { onUpdateCartography(safe.copy(landcoverOpacity = safe.landcoverOpacity - 0.1f)) },
+                            onIncrease = { onUpdateCartography(safe.copy(landcoverOpacity = safe.landcoverOpacity + 0.1f)) }
+                        )
+                        CartographyStepperRow(
+                            label = "Boundaries Opacity",
+                            valueText = "${(safe.boundariesOpacity * 100).roundToInt()}%",
+                            onDecrease = { onUpdateCartography(safe.copy(boundariesOpacity = safe.boundariesOpacity - 0.1f)) },
+                            onIncrease = { onUpdateCartography(safe.copy(boundariesOpacity = safe.boundariesOpacity + 0.1f)) }
+                        )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            CaepinaxOptionButton(
+                                text = "Reset Style Defaults",
+                                onClick = onResetCartographyDefaults,
+                                modifier = Modifier.testTag("map_style_reset")
+                            )
+                            CaepinaxOptionButton(
+                                text = "Close",
+                                selected = true,
+                                onClick = onDismiss,
+                                modifier = Modifier.testTag("map_layers_close")
+                            )
+                        }
+                    }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun CartographyStepperRow(
+    label: String,
+    valueText: String,
+    onDecrease: () -> Unit,
+    onIncrease: () -> Unit
+) {
+    val tokens = LocalCaepinaxTheme.current
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(
+            text = label,
+            fontSize = 12.sp,
+            color = tokens.secondaryInk,
+            modifier = Modifier.weight(1f)
+        )
+        Text(
+            text = valueText,
+            style = tabularTelemetryStyle(fontSizeSp = 12f, fontWeight = FontWeight.Bold),
+            color = tokens.accentText
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        CaepinaxOptionButton(text = "−", onClick = onDecrease)
+        CaepinaxOptionButton(text = "+", onClick = onIncrease)
     }
 }

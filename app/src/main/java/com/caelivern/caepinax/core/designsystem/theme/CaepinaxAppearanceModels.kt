@@ -282,6 +282,117 @@ data class MapLayerVisibility(
     val showCoordinateGrid: Boolean = true
 )
 
+enum class CartographicPreset(
+    val storedName: String,
+    val displayName: String,
+    val description: String
+) {
+    STANDARD("STANDARD", "Standard", "Balanced contrast and feature density"),
+    OUTDOOR_HIGH_CONTRAST("OUTDOOR_HIGH_CONTRAST", "Outdoor High-Contrast", "Bold roads, crisp halos, high-visibility labels"),
+    MINIMAL_NIGHT("MINIMAL_NIGHT", "Minimal Night", "Dimmed fills and subtle borders for dark-adapted eyes"),
+    TOPO_FOCUS("TOPO_FOCUS", "Topo Focus", "Emphasized water, landcover, boundaries, and grid");
+
+    companion object {
+        fun fromStoredName(name: String?): CartographicPreset =
+            entries.firstOrNull { it.storedName == name } ?: STANDARD
+    }
+}
+
+enum class MapLabelDensity(
+    val storedName: String,
+    val displayName: String,
+    val textPaddingDp: Float
+) {
+    SPARSE("SPARSE", "Sparse", 14f),
+    BALANCED("BALANCED", "Balanced", 6f),
+    DENSE("DENSE", "Dense", 1f);
+
+    companion object {
+        fun fromStoredName(name: String?): MapLabelDensity =
+            entries.firstOrNull { it.storedName == name } ?: BALANCED
+    }
+}
+
+enum class MapMarkerScale(
+    val storedName: String,
+    val displayName: String,
+    val factor: Float
+) {
+    COMPACT("COMPACT", "Compact", 0.85f),
+    NORMAL("NORMAL", "Normal", 1.0f),
+    LARGE("LARGE", "Large", 1.25f);
+
+    companion object {
+        fun fromStoredName(name: String?): MapMarkerScale =
+            entries.firstOrNull { it.storedName == name } ?: NORMAL
+    }
+}
+
+data class MapCartographyConfig(
+    val preset: CartographicPreset = CartographicPreset.STANDARD,
+    val labelDensity: MapLabelDensity = MapLabelDensity.BALANCED,
+    val markerScale: MapMarkerScale = MapMarkerScale.NORMAL,
+    val roadsOpacity: Float = 1.0f,
+    val waterOpacity: Float = 1.0f,
+    val landcoverOpacity: Float = 0.90f,
+    val boundariesOpacity: Float = 0.90f,
+    val roadWidthMultiplier: Float = 1.0f,
+    val highContrastLabels: Boolean = false
+) {
+    fun sanitized(): MapCartographyConfig {
+        fun clampOpacity(v: Float, fallback: Float): Float =
+            if (v.isFinite()) v.coerceIn(0.15f, 1.0f) else fallback
+        fun clampWidth(v: Float): Float =
+            if (v.isFinite()) v.coerceIn(0.6f, 1.8f) else 1.0f
+        return copy(
+            roadsOpacity = clampOpacity(roadsOpacity, 1.0f),
+            waterOpacity = clampOpacity(waterOpacity, 1.0f),
+            landcoverOpacity = clampOpacity(landcoverOpacity, 0.90f),
+            boundariesOpacity = clampOpacity(boundariesOpacity, 0.90f),
+            roadWidthMultiplier = clampWidth(roadWidthMultiplier)
+        )
+    }
+
+    companion object {
+        fun forPreset(preset: CartographicPreset): MapCartographyConfig = when (preset) {
+            CartographicPreset.STANDARD -> MapCartographyConfig(preset = preset)
+            CartographicPreset.OUTDOOR_HIGH_CONTRAST -> MapCartographyConfig(
+                preset = preset,
+                labelDensity = MapLabelDensity.BALANCED,
+                markerScale = MapMarkerScale.LARGE,
+                roadsOpacity = 1.0f,
+                waterOpacity = 1.0f,
+                landcoverOpacity = 0.95f,
+                boundariesOpacity = 1.0f,
+                roadWidthMultiplier = 1.35f,
+                highContrastLabels = true
+            )
+            CartographicPreset.MINIMAL_NIGHT -> MapCartographyConfig(
+                preset = preset,
+                labelDensity = MapLabelDensity.SPARSE,
+                markerScale = MapMarkerScale.NORMAL,
+                roadsOpacity = 0.65f,
+                waterOpacity = 0.60f,
+                landcoverOpacity = 0.45f,
+                boundariesOpacity = 0.50f,
+                roadWidthMultiplier = 0.85f,
+                highContrastLabels = false
+            )
+            CartographicPreset.TOPO_FOCUS -> MapCartographyConfig(
+                preset = preset,
+                labelDensity = MapLabelDensity.DENSE,
+                markerScale = MapMarkerScale.NORMAL,
+                roadsOpacity = 0.75f,
+                waterOpacity = 1.0f,
+                landcoverOpacity = 1.0f,
+                boundariesOpacity = 1.0f,
+                roadWidthMultiplier = 0.90f,
+                highContrastLabels = true
+            )
+        }
+    }
+}
+
 data class CaepinaxPreferencesSnapshot(
     val surfaceMode: SurfaceMode = SurfaceMode.AMOLED_BLACK,
     val accentId: String = BuiltInAccent.HORIZON_BLUE.storedName,
@@ -306,5 +417,6 @@ data class CaepinaxPreferencesSnapshot(
     val activeWaypointId: String? = null,
     val arrivalProximityMeters: Int = ARRIVAL_PROXIMITY_DEFAULT_M,
     val mapLayers: MapLayerVisibility = MapLayerVisibility(),
-    val showDemoBasemap: Boolean = true
+    val showDemoBasemap: Boolean = true,
+    val mapCartography: MapCartographyConfig = MapCartographyConfig()
 )

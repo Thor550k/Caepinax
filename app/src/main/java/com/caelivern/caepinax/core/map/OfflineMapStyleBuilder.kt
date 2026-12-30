@@ -1,5 +1,7 @@
 package com.caelivern.caepinax.core.map
 
+import com.caelivern.caepinax.core.designsystem.theme.CartographicPreset
+import com.caelivern.caepinax.core.designsystem.theme.MapCartographyConfig
 import com.caelivern.caepinax.core.designsystem.theme.MapLayerVisibility
 import com.caelivern.caepinax.core.location.GeoPoint
 import com.caelivern.caepinax.core.offline.CoverageStatus
@@ -35,7 +37,13 @@ data class ResolvedRegionSchema(
 
 data class BuiltOfflineStyle(
     val json: String,
-    val layerIdsByCategory: Map<MapLayerCategory, List<String>>
+    val layerIdsByCategory: Map<MapLayerCategory, List<String>>,
+    val waterFillLayerIds: List<String> = emptyList(),
+    val waterLineLayerIds: List<String> = emptyList(),
+    val landcoverFillLayerIds: List<String> = emptyList(),
+    val roadLineLayerIds: List<String> = emptyList(),
+    val buildingFillLayerIds: List<String> = emptyList(),
+    val boundaryLineLayerIds: List<String> = emptyList()
 )
 
 /**
@@ -66,10 +74,23 @@ object VectorSchemaResolver {
 /**
  * Pure-Kotlin MapLibre Style Spec v8 generator supporting:
  * - Zero remote URLs (only `asset://` and `pmtiles://file://` URIs).
+ * - Persistent cartographic presets, label density, high-contrast labels, opacity & road width.
  * - Deterministic priority ordering for overlapping PMTiles regions.
- * - Categorized layer IDs for zero-reload in-place visibility toggling.
+ * - Categorized layer IDs for zero-reload in-place visibility & opacity updates.
  */
 object OfflineMapStyleBuilder {
+
+    fun validateStyleJson(json: String): Boolean {
+        if (json.contains("http://", ignoreCase = true) || json.contains("https://", ignoreCase = true)) {
+            return false
+        }
+        return runCatching {
+            val root = JSONObject(json)
+            root.optInt("version", -1) == 8 &&
+                root.optJSONObject("sources") != null &&
+                root.optJSONArray("layers") != null
+        }.getOrDefault(false)
+    }
 
     fun computeCoverageStatus(
         center: GeoPoint,
@@ -91,48 +112,56 @@ object OfflineMapStyleBuilder {
         theme: MapStyleTheme,
         enabledRegions: List<EnabledRegionSource>,
         includeDemoBasemap: Boolean,
-        visibility: MapLayerVisibility
+        visibility: MapLayerVisibility,
+        cartography: MapCartographyConfig = MapCartographyConfig()
     ): BuiltOfflineStyle {
+        val safeCarto = cartography.sanitized()
+        val preset = safeCarto.preset
+        val haloWidth = if (safeCarto.highContrastLabels || preset == CartographicPreset.OUTDOOR_HIGH_CONTRAST) 2.4 else 1.6
+        val labelBoost = if (safeCarto.highContrastLabels || preset == CartographicPreset.OUTDOOR_HIGH_CONTRAST) 1 else 0
+        val gridOpacity = if (preset == CartographicPreset.TOPO_FOCUS) 0.30 else if (preset == CartographicPreset.MINIMAL_NIGHT) 0.12 else 0.18
+        val widthMult = safeCarto.roadWidthMultiplier.toDouble()
+
         val palette = when (theme) {
             MapStyleTheme.AMOLED_DARK -> StylePalette(
                 bg = "#000000",
-                land = "#07110C",
-                park = "#0D1E15",
+                land = if (preset == CartographicPreset.MINIMAL_NIGHT) "#040806" else "#07110C",
+                park = if (preset == CartographicPreset.TOPO_FOCUS) "#133020" else "#0D1E15",
                 landuse = "#111A16",
-                water = "#0E334F",
-                waterLine = "#4FB8FF",
-                road = "#586A7D",
+                water = if (preset == CartographicPreset.OUTDOOR_HIGH_CONTRAST) "#134970" else "#0E334F",
+                waterLine = if (preset == CartographicPreset.OUTDOOR_HIGH_CONTRAST) "#6FCBFF" else "#4FB8FF",
+                road = if (preset == CartographicPreset.OUTDOOR_HIGH_CONTRAST) "#9BB0C4" else "#586A7D",
                 building = "#1C2733",
-                boundary = "#4FB8FF",
-                label = "#DCEAF7",
+                boundary = if (preset == CartographicPreset.TOPO_FOCUS) "#6FCBFF" else "#4FB8FF",
+                label = if (safeCarto.highContrastLabels) "#FFFFFF" else "#DCEAF7",
                 labelHalo = "#000000",
                 grid = "#4FB8FF"
             )
             MapStyleTheme.SMOKY_SLATE -> StylePalette(
                 bg = "#12161C",
                 land = "#182420",
-                park = "#1F3026",
+                park = if (preset == CartographicPreset.TOPO_FOCUS) "#243D2F" else "#1F3026",
                 landuse = "#1B222A",
-                water = "#164669",
+                water = if (preset == CartographicPreset.OUTDOOR_HIGH_CONTRAST) "#1D5A85" else "#164669",
                 waterLine = "#6FCBFF",
-                road = "#728599",
+                road = if (preset == CartographicPreset.OUTDOOR_HIGH_CONTRAST) "#B0C4D8" else "#728599",
                 building = "#2A3440",
                 boundary = "#6FCBFF",
-                label = "#EAF2FA",
+                label = if (safeCarto.highContrastLabels) "#FFFFFF" else "#EAF2FA",
                 labelHalo = "#12161C",
                 grid = "#6FCBFF"
             )
             MapStyleTheme.HIGH_CONTRAST_LIGHT -> StylePalette(
                 bg = "#F4F7FA",
                 land = "#DCEAD8",
-                park = "#CFE5C8",
+                park = if (preset == CartographicPreset.TOPO_FOCUS) "#BDDDB3" else "#CFE5C8",
                 landuse = "#E6E9ED",
                 water = "#9ACDF2",
-                waterLine = "#1E74B3",
-                road = "#52606D",
+                waterLine = if (preset == CartographicPreset.OUTDOOR_HIGH_CONTRAST) "#0E4C7A" else "#1E74B3",
+                road = if (preset == CartographicPreset.OUTDOOR_HIGH_CONTRAST) "#2E3A46" else "#52606D",
                 building = "#C8D0D8",
                 boundary = "#0E5A8A",
-                label = "#111A24",
+                label = if (safeCarto.highContrastLabels) "#000000" else "#111A24",
                 labelHalo = "#FFFFFF",
                 grid = "#1E5B85"
             )
@@ -141,6 +170,12 @@ object OfflineMapStyleBuilder {
         val sources = JSONObject()
         val layers = JSONArray()
         val categoryMap = MapLayerCategory.entries.associateWith { mutableListOf<String>() }
+        val waterFillIds = mutableListOf<String>()
+        val waterLineIds = mutableListOf<String>()
+        val landcoverFillIds = mutableListOf<String>()
+        val roadLineIds = mutableListOf<String>()
+        val buildingFillIds = mutableListOf<String>()
+        val boundaryLineIds = mutableListOf<String>()
 
         fun vis(enabled: Boolean): String = if (enabled) "visible" else "none"
 
@@ -151,7 +186,6 @@ object OfflineMapStyleBuilder {
             }
         }
 
-        // Background
         addLayer(
             null,
             JSONObject()
@@ -160,7 +194,6 @@ object OfflineMapStyleBuilder {
                 .put("paint", JSONObject().put("background-color", palette.bg))
         )
 
-        // Optional bundled synthetic demonstration GeoJSON basemap
         if (includeDemoBasemap) {
             sources.put(
                 "demo_basin",
@@ -176,8 +209,10 @@ object OfflineMapStyleBuilder {
                     .put("source", "demo_basin")
                     .put("filter", JSONArray("""["==",["get","subtype"],"forest"]"""))
                     .put("layout", JSONObject().put("visibility", vis(visibility.showWaterAndNatural)))
-                    .put("paint", JSONObject().put("fill-color", palette.land).put("fill-opacity", 0.95))
+                    .put("paint", JSONObject().put("fill-color", palette.land).put("fill-opacity", safeCarto.landcoverOpacity.toDouble()))
             )
+            landcoverFillIds += "demo-forest"
+
             addLayer(
                 MapLayerCategory.WATER_NATURAL,
                 JSONObject()
@@ -186,8 +221,10 @@ object OfflineMapStyleBuilder {
                     .put("source", "demo_basin")
                     .put("filter", JSONArray("""["==",["get","subtype"],"meadow"]"""))
                     .put("layout", JSONObject().put("visibility", vis(visibility.showWaterAndNatural)))
-                    .put("paint", JSONObject().put("fill-color", palette.park).put("fill-opacity", 0.9))
+                    .put("paint", JSONObject().put("fill-color", palette.park).put("fill-opacity", safeCarto.landcoverOpacity.toDouble()))
             )
+            landcoverFillIds += "demo-meadow"
+
             addLayer(
                 MapLayerCategory.WATER_NATURAL,
                 JSONObject()
@@ -196,7 +233,7 @@ object OfflineMapStyleBuilder {
                     .put("source", "demo_basin")
                     .put("filter", JSONArray("""["==",["get","kind"],"contour_zone"]"""))
                     .put("layout", JSONObject().put("visibility", vis(visibility.showWaterAndNatural)))
-                    .put("paint", JSONObject().put("line-color", palette.waterLine).put("line-width", 1.0).put("line-opacity", 0.35))
+                    .put("paint", JSONObject().put("line-color", palette.waterLine).put("line-width", if (preset == CartographicPreset.TOPO_FOCUS) 1.5 else 1.0).put("line-opacity", (0.35 * safeCarto.landcoverOpacity).toDouble()))
             )
             addLayer(
                 MapLayerCategory.COORDINATE_GRID,
@@ -206,7 +243,7 @@ object OfflineMapStyleBuilder {
                     .put("source", "demo_basin")
                     .put("filter", JSONArray("""["==",["get","kind"],"graticule"]"""))
                     .put("layout", JSONObject().put("visibility", vis(visibility.showCoordinateGrid)))
-                    .put("paint", JSONObject().put("line-color", palette.grid).put("line-width", 0.7).put("line-opacity", 0.18))
+                    .put("paint", JSONObject().put("line-color", palette.grid).put("line-width", if (preset == CartographicPreset.TOPO_FOCUS) 0.9 else 0.7).put("line-opacity", gridOpacity))
             )
             addLayer(
                 MapLayerCategory.WATER_NATURAL,
@@ -216,8 +253,10 @@ object OfflineMapStyleBuilder {
                     .put("source", "demo_basin")
                     .put("filter", JSONArray("""["==",["get","kind"],"water"]"""))
                     .put("layout", JSONObject().put("visibility", vis(visibility.showWaterAndNatural)))
-                    .put("paint", JSONObject().put("fill-color", palette.water).put("fill-outline-color", palette.waterLine))
+                    .put("paint", JSONObject().put("fill-color", palette.water).put("fill-outline-color", palette.waterLine).put("fill-opacity", safeCarto.waterOpacity.toDouble()))
             )
+            waterFillIds += "demo-water"
+
             addLayer(
                 MapLayerCategory.WATER_NATURAL,
                 JSONObject()
@@ -226,8 +265,10 @@ object OfflineMapStyleBuilder {
                     .put("source", "demo_basin")
                     .put("filter", JSONArray("""["==",["get","kind"],"waterway"]"""))
                     .put("layout", JSONObject().put("visibility", vis(visibility.showWaterAndNatural)))
-                    .put("paint", JSONObject().put("line-color", palette.waterLine).put("line-width", 2.0).put("line-opacity", 0.85))
+                    .put("paint", JSONObject().put("line-color", palette.waterLine).put("line-width", 2.0).put("line-opacity", safeCarto.waterOpacity.toDouble()))
             )
+            waterLineIds += "demo-waterway"
+
             addLayer(
                 MapLayerCategory.ROADS_BUILDINGS,
                 JSONObject()
@@ -236,8 +277,10 @@ object OfflineMapStyleBuilder {
                     .put("source", "demo_basin")
                     .put("filter", JSONArray("""["==",["get","kind"],"road"]"""))
                     .put("layout", JSONObject().put("line-cap", "round").put("line-join", "round").put("visibility", vis(visibility.showRoadsAndBuildings)))
-                    .put("paint", JSONObject().put("line-color", palette.road).put("line-width", 3.4))
+                    .put("paint", JSONObject().put("line-color", palette.road).put("line-width", 3.4 * widthMult).put("line-opacity", safeCarto.roadsOpacity.toDouble()))
             )
+            roadLineIds += "demo-road"
+
             addLayer(
                 MapLayerCategory.ROADS_BUILDINGS,
                 JSONObject()
@@ -246,8 +289,10 @@ object OfflineMapStyleBuilder {
                     .put("source", "demo_basin")
                     .put("filter", JSONArray("""["==",["get","kind"],"trail"]"""))
                     .put("layout", JSONObject().put("line-cap", "round").put("line-join", "round").put("visibility", vis(visibility.showRoadsAndBuildings)))
-                    .put("paint", JSONObject().put("line-color", "#D4A359").put("line-width", 2.0).put("line-dasharray", JSONArray(listOf(2.2, 1.8))))
+                    .put("paint", JSONObject().put("line-color", "#D4A359").put("line-width", 2.0 * widthMult).put("line-dasharray", JSONArray(listOf(2.2, 1.8))).put("line-opacity", safeCarto.roadsOpacity.toDouble()))
             )
+            roadLineIds += "demo-trail"
+
             addLayer(
                 MapLayerCategory.GEO_LABELS,
                 JSONObject()
@@ -270,16 +315,16 @@ object OfflineMapStyleBuilder {
                         JSONObject()
                             .put("text-field", JSONArray("""["get","name"]"""))
                             .put("text-font", JSONArray(listOf("Inter Regular")))
-                            .put("text-size", 12)
+                            .put("text-size", 12 + labelBoost)
+                            .put("text-padding", safeCarto.labelDensity.textPaddingDp.toDouble())
                             .put("text-offset", JSONArray(listOf(0, 1.2)))
                             .put("text-anchor", "top")
                             .put("visibility", vis(visibility.showGeographicLabels))
                     )
-                    .put("paint", JSONObject().put("text-color", palette.label).put("text-halo-color", palette.labelHalo).put("text-halo-width", 1.6))
+                    .put("paint", JSONObject().put("text-color", palette.label).put("text-halo-color", palette.labelHalo).put("text-halo-width", haloWidth))
             )
         }
 
-        // Real locally imported PMTiles v3 regions ordered deterministically by priority (low -> high)
         val ordered = enabledRegions
             .filter { it.region.enabled }
             .sortedBy { it.region.priority }
@@ -296,151 +341,135 @@ object OfflineMapStyleBuilder {
             val schema = VectorSchemaResolver.resolve(r.vectorLayers)
 
             schema.landcover?.let { sl ->
+                val id = "${sourceId}_landcover"
                 addLayer(
                     MapLayerCategory.WATER_NATURAL,
-                    JSONObject()
-                        .put("id", "${sourceId}_landcover")
-                        .put("type", "fill")
-                        .put("source", sourceId)
-                        .put("source-layer", sl)
+                    JSONObject().put("id", id).put("type", "fill").put("source", sourceId).put("source-layer", sl)
                         .put("layout", JSONObject().put("visibility", vis(visibility.showWaterAndNatural)))
-                        .put("paint", JSONObject().put("fill-color", palette.land).put("fill-opacity", 0.9))
+                        .put("paint", JSONObject().put("fill-color", palette.land).put("fill-opacity", safeCarto.landcoverOpacity.toDouble()))
                 )
+                landcoverFillIds += id
             }
             schema.park?.let { sl ->
+                val id = "${sourceId}_park"
                 addLayer(
                     MapLayerCategory.WATER_NATURAL,
-                    JSONObject()
-                        .put("id", "${sourceId}_park")
-                        .put("type", "fill")
-                        .put("source", sourceId)
-                        .put("source-layer", sl)
+                    JSONObject().put("id", id).put("type", "fill").put("source", sourceId).put("source-layer", sl)
                         .put("layout", JSONObject().put("visibility", vis(visibility.showWaterAndNatural)))
-                        .put("paint", JSONObject().put("fill-color", palette.park).put("fill-opacity", 0.85))
+                        .put("paint", JSONObject().put("fill-color", palette.park).put("fill-opacity", safeCarto.landcoverOpacity.toDouble()))
                 )
+                landcoverFillIds += id
             }
             schema.landuse?.let { sl ->
+                val id = "${sourceId}_landuse"
                 addLayer(
                     MapLayerCategory.WATER_NATURAL,
-                    JSONObject()
-                        .put("id", "${sourceId}_landuse")
-                        .put("type", "fill")
-                        .put("source", sourceId)
-                        .put("source-layer", sl)
+                    JSONObject().put("id", id).put("type", "fill").put("source", sourceId).put("source-layer", sl)
                         .put("layout", JSONObject().put("visibility", vis(visibility.showWaterAndNatural)))
-                        .put("paint", JSONObject().put("fill-color", palette.landuse).put("fill-opacity", 0.7))
+                        .put("paint", JSONObject().put("fill-color", palette.landuse).put("fill-opacity", (safeCarto.landcoverOpacity * 0.8f).toDouble()))
                 )
+                landcoverFillIds += id
             }
             schema.water?.let { sl ->
+                val id = "${sourceId}_water"
                 addLayer(
                     MapLayerCategory.WATER_NATURAL,
-                    JSONObject()
-                        .put("id", "${sourceId}_water")
-                        .put("type", "fill")
-                        .put("source", sourceId)
-                        .put("source-layer", sl)
+                    JSONObject().put("id", id).put("type", "fill").put("source", sourceId).put("source-layer", sl)
                         .put("layout", JSONObject().put("visibility", vis(visibility.showWaterAndNatural)))
-                        .put("paint", JSONObject().put("fill-color", palette.water).put("fill-outline-color", palette.waterLine))
+                        .put("paint", JSONObject().put("fill-color", palette.water).put("fill-outline-color", palette.waterLine).put("fill-opacity", safeCarto.waterOpacity.toDouble()))
                 )
+                waterFillIds += id
             }
             schema.waterway?.let { sl ->
+                val id = "${sourceId}_waterway"
                 addLayer(
                     MapLayerCategory.WATER_NATURAL,
-                    JSONObject()
-                        .put("id", "${sourceId}_waterway")
-                        .put("type", "line")
-                        .put("source", sourceId)
-                        .put("source-layer", sl)
+                    JSONObject().put("id", id).put("type", "line").put("source", sourceId).put("source-layer", sl)
                         .put("layout", JSONObject().put("visibility", vis(visibility.showWaterAndNatural)))
-                        .put("paint", JSONObject().put("line-color", palette.waterLine).put("line-width", 2.0))
+                        .put("paint", JSONObject().put("line-color", palette.waterLine).put("line-width", 2.0).put("line-opacity", safeCarto.waterOpacity.toDouble()))
                 )
+                waterLineIds += id
             }
             schema.buildings?.let { sl ->
+                val id = "${sourceId}_building"
                 addLayer(
                     MapLayerCategory.ROADS_BUILDINGS,
-                    JSONObject()
-                        .put("id", "${sourceId}_building")
-                        .put("type", "fill")
-                        .put("source", sourceId)
-                        .put("source-layer", sl)
+                    JSONObject().put("id", id).put("type", "fill").put("source", sourceId).put("source-layer", sl)
                         .put("layout", JSONObject().put("visibility", vis(visibility.showRoadsAndBuildings)))
-                        .put("paint", JSONObject().put("fill-color", palette.building).put("fill-opacity", 0.85))
+                        .put("paint", JSONObject().put("fill-color", palette.building).put("fill-opacity", (safeCarto.roadsOpacity * 0.85f).toDouble()))
                 )
+                buildingFillIds += id
             }
             schema.roads?.let { sl ->
+                val id = "${sourceId}_roads"
                 addLayer(
                     MapLayerCategory.ROADS_BUILDINGS,
-                    JSONObject()
-                        .put("id", "${sourceId}_roads")
-                        .put("type", "line")
-                        .put("source", sourceId)
-                        .put("source-layer", sl)
+                    JSONObject().put("id", id).put("type", "line").put("source", sourceId).put("source-layer", sl)
                         .put("layout", JSONObject().put("line-cap", "round").put("line-join", "round").put("visibility", vis(visibility.showRoadsAndBuildings)))
-                        .put("paint", JSONObject().put("line-color", palette.road).put("line-width", 2.6))
+                        .put("paint", JSONObject().put("line-color", palette.road).put("line-width", 2.6 * widthMult).put("line-opacity", safeCarto.roadsOpacity.toDouble()))
                 )
+                roadLineIds += id
             }
             schema.boundaries?.let { sl ->
+                val id = "${sourceId}_boundary"
                 addLayer(
                     MapLayerCategory.ADMIN_BOUNDARIES,
-                    JSONObject()
-                        .put("id", "${sourceId}_boundary")
-                        .put("type", "line")
-                        .put("source", sourceId)
-                        .put("source-layer", sl)
+                    JSONObject().put("id", id).put("type", "line").put("source", sourceId).put("source-layer", sl)
                         .put("layout", JSONObject().put("visibility", vis(visibility.showAdminBoundaries)))
-                        .put("paint", JSONObject().put("line-color", palette.boundary).put("line-width", 1.5).put("line-dasharray", JSONArray(listOf(4.0, 2.0))))
+                        .put("paint", JSONObject().put("line-color", palette.boundary).put("line-width", 1.5).put("line-dasharray", JSONArray(listOf(4.0, 2.0))).put("line-opacity", safeCarto.boundariesOpacity.toDouble()))
                 )
+                boundaryLineIds += id
             }
             schema.places?.let { sl ->
                 addLayer(
                     MapLayerCategory.GEO_LABELS,
-                    JSONObject()
-                        .put("id", "${sourceId}_places")
-                        .put("type", "symbol")
-                        .put("source", sourceId)
-                        .put("source-layer", sl)
+                    JSONObject().put("id", "${sourceId}_places").put("type", "symbol").put("source", sourceId).put("source-layer", sl)
                         .put(
                             "layout",
                             JSONObject()
                                 .put("text-field", JSONArray("""["coalesce",["get","name"],""]"""))
                                 .put("text-font", JSONArray(listOf("Inter Regular")))
-                                .put("text-size", 13)
+                                .put("text-size", 13 + labelBoost)
+                                .put("text-padding", safeCarto.labelDensity.textPaddingDp.toDouble())
                                 .put("visibility", vis(visibility.showGeographicLabels))
                         )
-                        .put("paint", JSONObject().put("text-color", palette.label).put("text-halo-color", palette.labelHalo).put("text-halo-width", 1.6))
+                        .put("paint", JSONObject().put("text-color", palette.label).put("text-halo-color", palette.labelHalo).put("text-halo-width", haloWidth))
                 )
             }
             schema.pois?.let { sl ->
                 addLayer(
                     MapLayerCategory.GEO_LABELS,
-                    JSONObject()
-                        .put("id", "${sourceId}_pois")
-                        .put("type", "symbol")
-                        .put("source", sourceId)
-                        .put("source-layer", sl)
+                    JSONObject().put("id", "${sourceId}_pois").put("type", "symbol").put("source", sourceId).put("source-layer", sl)
                         .put(
                             "layout",
                             JSONObject()
                                 .put("text-field", JSONArray("""["coalesce",["get","name"],""]"""))
                                 .put("text-font", JSONArray(listOf("Inter Regular")))
-                                .put("text-size", 11)
+                                .put("text-size", 11 + labelBoost)
+                                .put("text-padding", safeCarto.labelDensity.textPaddingDp.toDouble())
                                 .put("visibility", vis(visibility.showGeographicLabels))
                         )
-                        .put("paint", JSONObject().put("text-color", palette.label).put("text-halo-color", palette.labelHalo).put("text-halo-width", 1.4))
+                        .put("paint", JSONObject().put("text-color", palette.label).put("text-halo-color", palette.labelHalo).put("text-halo-width", haloWidth))
                 )
             }
         }
 
         val root = JSONObject()
             .put("version", 8)
-            .put("name", "Caepinax Offline Style (${theme.name})")
+            .put("name", "Caepinax Offline Style (${theme.name}/${preset.name})")
             .put("glyphs", "asset://map/glyphs/{fontstack}/{range}.pbf")
             .put("sources", sources)
             .put("layers", layers)
 
         return BuiltOfflineStyle(
             json = root.toString(),
-            layerIdsByCategory = categoryMap.mapValues { it.value.toList() }
+            layerIdsByCategory = categoryMap.mapValues { it.value.toList() },
+            waterFillLayerIds = waterFillIds,
+            waterLineLayerIds = waterLineIds,
+            landcoverFillLayerIds = landcoverFillIds,
+            roadLineLayerIds = roadLineIds,
+            buildingFillLayerIds = buildingFillIds,
+            boundaryLineLayerIds = boundaryLineIds
         )
     }
 

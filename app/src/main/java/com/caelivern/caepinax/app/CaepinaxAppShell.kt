@@ -339,6 +339,7 @@ private fun CaepinaxTabContent(
                         enabledRegions = enabledRegionSources,
                         showDemoBasemap = snapshot.showDemoBasemap,
                         layerVisibility = snapshot.mapLayers,
+                        cartography = snapshot.mapCartography,
                         onCreateWaypointAtCoordinate = { name, pt ->
                             scope.launch {
                                 val now = System.currentTimeMillis()

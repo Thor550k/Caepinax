@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
@@ -118,7 +119,18 @@ class CaepinaxPreferencesStore(
                 showDirectNavigation = prefs[KEY_LAYER_DIRECT_NAV] ?: true,
                 showCoordinateGrid = prefs[KEY_LAYER_COORD_GRID] ?: true
             ),
-            showDemoBasemap = prefs[KEY_SHOW_DEMO_BASEMAP] ?: true
+            showDemoBasemap = prefs[KEY_SHOW_DEMO_BASEMAP] ?: true,
+            mapCartography = MapCartographyConfig(
+                preset = CartographicPreset.fromStoredName(prefs[KEY_CARTO_PRESET]),
+                labelDensity = MapLabelDensity.fromStoredName(prefs[KEY_CARTO_LABEL_DENSITY]),
+                markerScale = MapMarkerScale.fromStoredName(prefs[KEY_CARTO_MARKER_SCALE]),
+                roadsOpacity = prefs[KEY_CARTO_ROADS_OPACITY] ?: 1.0f,
+                waterOpacity = prefs[KEY_CARTO_WATER_OPACITY] ?: 1.0f,
+                landcoverOpacity = prefs[KEY_CARTO_LANDCOVER_OPACITY] ?: 0.90f,
+                boundariesOpacity = prefs[KEY_CARTO_BOUNDARIES_OPACITY] ?: 0.90f,
+                roadWidthMultiplier = prefs[KEY_CARTO_ROAD_WIDTH] ?: 1.0f,
+                highContrastLabels = prefs[KEY_CARTO_HIGH_CONTRAST_LABELS] ?: false
+            ).sanitized()
         )
     }
 
@@ -431,6 +443,29 @@ class CaepinaxPreferencesStore(
         }
     }
 
+    suspend fun setMapCartography(config: MapCartographyConfig) {
+        val safe = config.sanitized()
+        editDurably { prefs ->
+            prefs[KEY_CARTO_PRESET] = safe.preset.storedName
+            prefs[KEY_CARTO_LABEL_DENSITY] = safe.labelDensity.storedName
+            prefs[KEY_CARTO_MARKER_SCALE] = safe.markerScale.storedName
+            prefs[KEY_CARTO_ROADS_OPACITY] = safe.roadsOpacity
+            prefs[KEY_CARTO_WATER_OPACITY] = safe.waterOpacity
+            prefs[KEY_CARTO_LANDCOVER_OPACITY] = safe.landcoverOpacity
+            prefs[KEY_CARTO_BOUNDARIES_OPACITY] = safe.boundariesOpacity
+            prefs[KEY_CARTO_ROAD_WIDTH] = safe.roadWidthMultiplier
+            prefs[KEY_CARTO_HIGH_CONTRAST_LABELS] = safe.highContrastLabels
+        }
+    }
+
+    suspend fun applyCartographicPreset(preset: CartographicPreset) {
+        setMapCartography(MapCartographyConfig.forPreset(preset))
+    }
+
+    suspend fun resetMapCartographyDefaults() {
+        setMapCartography(MapCartographyConfig())
+    }
+
     suspend fun resetAppearanceDefaults() {
         withContext(Dispatchers.IO + NonCancellable) {
             withTimeout(WRITE_TIMEOUT_MS) {
@@ -490,6 +525,15 @@ class CaepinaxPreferencesStore(
         private val KEY_LAYER_DIRECT_NAV = booleanPreferencesKey("map_layer_direct_nav")
         private val KEY_LAYER_COORD_GRID = booleanPreferencesKey("map_layer_coord_grid")
         private val KEY_SHOW_DEMO_BASEMAP = booleanPreferencesKey("map_show_demo_basemap")
+        private val KEY_CARTO_PRESET = stringPreferencesKey("map_carto_preset")
+        private val KEY_CARTO_LABEL_DENSITY = stringPreferencesKey("map_carto_label_density")
+        private val KEY_CARTO_MARKER_SCALE = stringPreferencesKey("map_carto_marker_scale")
+        private val KEY_CARTO_ROADS_OPACITY = floatPreferencesKey("map_carto_roads_opacity")
+        private val KEY_CARTO_WATER_OPACITY = floatPreferencesKey("map_carto_water_opacity")
+        private val KEY_CARTO_LANDCOVER_OPACITY = floatPreferencesKey("map_carto_landcover_opacity")
+        private val KEY_CARTO_BOUNDARIES_OPACITY = floatPreferencesKey("map_carto_boundaries_opacity")
+        private val KEY_CARTO_ROAD_WIDTH = floatPreferencesKey("map_carto_road_width")
+        private val KEY_CARTO_HIGH_CONTRAST_LABELS = booleanPreferencesKey("map_carto_hc_labels")
 
         @Volatile
         private var instance: CaepinaxPreferencesStore? = null

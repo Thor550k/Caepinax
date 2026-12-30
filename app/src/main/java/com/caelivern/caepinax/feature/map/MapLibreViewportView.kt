@@ -22,8 +22,10 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.caelivern.caepinax.core.designsystem.theme.MapCartographyConfig
 import com.caelivern.caepinax.core.designsystem.theme.MapLayerVisibility
 import com.caelivern.caepinax.core.location.GeoPoint
+import com.caelivern.caepinax.core.map.BuiltOfflineStyle
 import com.caelivern.caepinax.core.map.EnabledRegionSource
 import com.caelivern.caepinax.core.map.MapCameraCommand
 import com.caelivern.caepinax.core.map.MapCameraPosition
@@ -85,7 +87,8 @@ fun MapLibreViewportView(
     modifier: Modifier = Modifier,
     enabledRegions: List<EnabledRegionSource> = emptyList(),
     showDemoBasemap: Boolean = true,
-    layerVisibility: MapLayerVisibility = MapLayerVisibility()
+    layerVisibility: MapLayerVisibility = MapLayerVisibility(),
+    cartography: MapCartographyConfig = MapCartographyConfig()
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -114,6 +117,7 @@ fun MapLibreViewportView(
 
     var mapRef by remember { mutableStateOf<MapLibreMap?>(null) }
     var styleRef by remember { mutableStateOf<Style?>(null) }
+    var builtMeta by remember { mutableStateOf<BuiltOfflineStyle?>(null) }
     var layerCategoryIds by remember { mutableStateOf<Map<MapLayerCategory, List<String>>>(emptyMap()) }
     var appliedStyleSignature by remember { mutableStateOf("") }
     var firstFrameLogged by remember { mutableStateOf(false) }
@@ -242,11 +246,12 @@ fun MapLibreViewportView(
         }
     }
 
-    // Reload style ONLY when theme, enabled region list/priority, or demo toggle changes.
+    // Reload style ONLY when theme, enabled region list/priority, demo toggle, or structural style fields change.
+    val safeCarto = cartography.sanitized()
     val regionSignature = remember(enabledRegions) {
         enabledRegions.joinToString("|") { "${it.region.id}:${it.region.priority}:${it.region.enabled}" }
     }
-    val styleSignature = "${styleTheme.name}#$showDemoBasemap#$regionSignature"
+    val styleSignature = "${styleTheme.name}#$showDemoBasemap#$regionSignature#${safeCarto.preset.name}#${safeCarto.labelDensity.name}#${safeCarto.roadWidthMultiplier}#${safeCarto.highContrastLabels}"
     LaunchedEffect(mapRef, styleSignature) {
         val map = mapRef ?: return@LaunchedEffect
         if (appliedStyleSignature == styleSignature && styleRef != null) return@LaunchedEffect
@@ -261,21 +266,27 @@ fun MapLibreViewportView(
             theme = styleTheme,
             enabledRegions = enabledRegions,
             includeDemoBasemap = showDemoBasemap,
-            visibility = layerVisibility
+            visibility = layerVisibility,
+            cartography = safeCarto
         )
+        if (!OfflineMapStyleBuilder.validateStyleJson(built.json)) {
+            viewportContract.onRendererFailed("Invalid offline style configuration", "Style JSON validation failed")
+            return@LaunchedEffect
+        }
+        builtMeta = built
         layerCategoryIds = built.layerIdsByCategory
         map.setStyle(Style.Builder().fromJson(built.json)) { loadedStyle ->
-            ensureOverlaySourcesAndLayers(loadedStyle, styleTheme == MapStyleTheme.HIGH_CONTRAST_LIGHT, layerVisibility)
+            ensureOverlaySourcesAndLayers(loadedStyle, styleTheme == MapStyleTheme.HIGH_CONTRAST_LIGHT, layerVisibility, safeCarto)
             styleRef = loadedStyle
             Log.i(
                 TAG,
-                "Style loaded in ${SystemClock.elapsedRealtime() - styleStart}ms (theme=${styleTheme.name}, demo=$showDemoBasemap, pmtiles=${enabledRegions.size})"
+                "Style loaded in ${SystemClock.elapsedRealtime() - styleStart}ms (theme=${styleTheme.name}, preset=${safeCarto.preset.name}, demo=$showDemoBasemap, pmtiles=${enabledRegions.size})"
             )
         }
     }
 
-    // Apply all 9 layer visibility flags IN-PLACE without reloading the style.
-    LaunchedEffect(styleRef, layerVisibility, layerCategoryIds) {
+    // Apply all 9 layer visibility flags, opacities, and marker scale IN-PLACE without reloading the style.
+    LaunchedEffect(styleRef, layerVisibility, layerCategoryIds, builtMeta, safeCarto) {
         val style = styleRef ?: return@LaunchedEffect
         fun setVis(layerId: String, visible: Boolean) {
             style.getLayer(layerId)?.setProperties(
@@ -287,6 +298,45 @@ fun MapLibreViewportView(
         layerCategoryIds[MapLayerCategory.ADMIN_BOUNDARIES]?.forEach { setVis(it, layerVisibility.showAdminBoundaries) }
         layerCategoryIds[MapLayerCategory.GEO_LABELS]?.forEach { setVis(it, layerVisibility.showGeographicLabels) }
         layerCategoryIds[MapLayerCategory.COORDINATE_GRID]?.forEach { setVis(it, layerVisibility.showCoordinateGrid) }
+
+        builtMeta?.let { meta ->
+            meta.waterFillLayerIds.forEach { id ->
+                style.getLayer(id)?.setProperties(PropertyFactory.fillOpacity(safeCarto.waterOpacity))
+            }
+            meta.waterLineLayerIds.forEach { id ->
+                style.getLayer(id)?.setProperties(PropertyFactory.lineOpacity(safeCarto.waterOpacity))
+            }
+            meta.landcoverFillLayerIds.forEach { id ->
+                style.getLayer(id)?.setProperties(PropertyFactory.fillOpacity(safeCarto.landcoverOpacity))
+            }
+            meta.roadLineLayerIds.forEach { id ->
+                style.getLayer(id)?.setProperties(PropertyFactory.lineOpacity(safeCarto.roadsOpacity))
+            }
+            meta.buildingFillLayerIds.forEach { id ->
+                style.getLayer(id)?.setProperties(PropertyFactory.fillOpacity((safeCarto.roadsOpacity * 0.85f).coerceIn(0.15f, 1.0f)))
+            }
+            meta.boundaryLineLayerIds.forEach { id ->
+                style.getLayer(id)?.setProperties(PropertyFactory.lineOpacity(safeCarto.boundariesOpacity))
+            }
+        }
+
+        val scale = safeCarto.markerScale.factor
+        val hc = safeCarto.highContrastLabels
+        style.getLayer(WAYPOINTS_ICON_LAYER_ID)?.setProperties(
+            PropertyFactory.iconSize(
+                Expression.interpolate(
+                    Expression.linear(),
+                    Expression.zoom(),
+                    Expression.stop(6, 0.68f * scale),
+                    Expression.stop(12, 1.0f * scale),
+                    Expression.stop(16, 1.22f * scale)
+                )
+            )
+        )
+        style.getLayer(WAYPOINTS_LABEL_LAYER_ID)?.setProperties(
+            PropertyFactory.textSize((12f * scale) + if (hc) 1f else 0f),
+            PropertyFactory.textHaloWidth(if (hc) 2.4f else 1.6f)
+        )
 
         setVis(WAYPOINTS_ICON_LAYER_ID, layerVisibility.showSavedWaypoints)
         setVis(WAYPOINTS_LABEL_LAYER_ID, layerVisibility.showSavedWaypoints && layerVisibility.showWaypointLabels)
@@ -351,9 +401,12 @@ fun MapLibreViewportView(
 private fun ensureOverlaySourcesAndLayers(
     style: Style,
     isLight: Boolean,
-    vis: MapLayerVisibility
+    vis: MapLayerVisibility,
+    cartography: MapCartographyConfig
 ) {
     fun propVis(enabled: Boolean): String = if (enabled) Property.VISIBLE else Property.NONE
+    val scale = cartography.markerScale.factor
+    val hc = cartography.highContrastLabels
 
     if (style.getSource(ACCURACY_SOURCE_ID) == null) {
         style.addSource(GeoJsonSource(ACCURACY_SOURCE_ID))
@@ -416,6 +469,15 @@ private fun ensureOverlaySourcesAndLayers(
                 PropertyFactory.iconImage(Expression.get("iconKey")),
                 PropertyFactory.iconAllowOverlap(true),
                 PropertyFactory.iconIgnorePlacement(true),
+                PropertyFactory.iconSize(
+                    Expression.interpolate(
+                        Expression.linear(),
+                        Expression.zoom(),
+                        Expression.stop(6, 0.68f * scale),
+                        Expression.stop(12, 1.0f * scale),
+                        Expression.stop(16, 1.22f * scale)
+                    )
+                ),
                 PropertyFactory.visibility(propVis(vis.showSavedWaypoints))
             )
         )
@@ -425,12 +487,12 @@ private fun ensureOverlaySourcesAndLayers(
             SymbolLayer(WAYPOINTS_LABEL_LAYER_ID, WAYPOINTS_SOURCE_ID).withProperties(
                 PropertyFactory.textField(Expression.get("name")),
                 PropertyFactory.textFont(arrayOf("Inter Regular")),
-                PropertyFactory.textSize(12f),
+                PropertyFactory.textSize((12f * scale) + if (hc) 1f else 0f),
                 PropertyFactory.textOffset(arrayOf(0f, 1.85f)),
                 PropertyFactory.textAnchor(Property.TEXT_ANCHOR_TOP),
                 PropertyFactory.textColor(if (isLight) Color.parseColor("#111A24") else Color.parseColor("#EAF2FA")),
                 PropertyFactory.textHaloColor(if (isLight) Color.WHITE else Color.BLACK),
-                PropertyFactory.textHaloWidth(1.6f),
+                PropertyFactory.textHaloWidth(if (hc) 2.4f else 1.6f),
                 PropertyFactory.textOptional(true),
                 PropertyFactory.visibility(propVis(vis.showSavedWaypoints && vis.showWaypointLabels))
             )
