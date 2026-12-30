@@ -95,6 +95,7 @@ class BackupRulesAndArchitectureTest {
             "import com.caelivern.caepinax.core.location",
             "import com.caelivern.caepinax.core.orientation",
             "import com.caelivern.caepinax.core.waypoints",
+            "import com.caelivern.caepinax.core.trails",
             "import com.caelivern.caepinax.core.navigation",
             "import com.caelivern.caepinax.core.map",
             "import com.caelivern.caepinax.core.offline",
@@ -123,6 +124,7 @@ class BackupRulesAndArchitectureTest {
     fun domainCorePackagesHaveZeroDirectMapLibreImports() {
         val corePackages = listOf(
             "src/main/java/com/caelivern/caepinax/core/waypoints",
+            "src/main/java/com/caelivern/caepinax/core/trails",
             "src/main/java/com/caelivern/caepinax/core/navigation",
             "src/main/java/com/caelivern/caepinax/core/location",
             "src/main/java/com/caelivern/caepinax/core/orientation",

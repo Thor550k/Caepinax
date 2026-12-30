@@ -117,7 +117,8 @@ class CaepinaxPreferencesStore(
                 showWaterAndNatural = prefs[KEY_LAYER_WATER_NATURAL] ?: true,
                 showAdminBoundaries = prefs[KEY_LAYER_ADMIN_BOUNDARIES] ?: true,
                 showDirectNavigation = prefs[KEY_LAYER_DIRECT_NAV] ?: true,
-                showCoordinateGrid = prefs[KEY_LAYER_COORD_GRID] ?: true
+                showCoordinateGrid = prefs[KEY_LAYER_COORD_GRID] ?: true,
+                showRecordedTrails = prefs[KEY_LAYER_RECORDED_TRAILS] ?: true
             ),
             showDemoBasemap = prefs[KEY_SHOW_DEMO_BASEMAP] ?: true,
             mapCartography = MapCartographyConfig(
@@ -430,6 +431,7 @@ class CaepinaxPreferencesStore(
             prefs[KEY_LAYER_ADMIN_BOUNDARIES] = layers.showAdminBoundaries
             prefs[KEY_LAYER_DIRECT_NAV] = layers.showDirectNavigation
             prefs[KEY_LAYER_COORD_GRID] = layers.showCoordinateGrid
+            prefs[KEY_LAYER_RECORDED_TRAILS] = layers.showRecordedTrails
         }
     }
 
@@ -524,6 +526,7 @@ class CaepinaxPreferencesStore(
         private val KEY_LAYER_ADMIN_BOUNDARIES = booleanPreferencesKey("map_layer_admin_boundaries")
         private val KEY_LAYER_DIRECT_NAV = booleanPreferencesKey("map_layer_direct_nav")
         private val KEY_LAYER_COORD_GRID = booleanPreferencesKey("map_layer_coord_grid")
+        private val KEY_LAYER_RECORDED_TRAILS = booleanPreferencesKey("map_layer_recorded_trails")
         private val KEY_SHOW_DEMO_BASEMAP = booleanPreferencesKey("map_show_demo_basemap")
         private val KEY_CARTO_PRESET = stringPreferencesKey("map_carto_preset")
         private val KEY_CARTO_LABEL_DENSITY = stringPreferencesKey("map_carto_label_density")

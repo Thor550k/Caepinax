@@ -196,6 +196,24 @@ enum class CartoSymbol(
         label = "Arrived",
         pathData = "M12 3L19 6.5V12C19 16 15.8 19.2 12 21C8.2 19.2 5 16 5 12V6.5Z M8.5 12L11 14.5L15.5 9.5"
     ),
+    Trail(
+        label = "Trail recording",
+        pathData = "M4 18C7 18 7 12 10.5 12C14 12 13.5 6 17.5 6H20 M4 18A1.8 1.8 0 1 0 4.01 18 M20 6A1.8 1.8 0 1 0 20.01 6"
+    ),
+    Record(
+        label = "Start recording",
+        pathData = "M12 4A8 8 0 1 0 12 20A8 8 0 1 0 12 4Z M12 9A3 3 0 1 0 12 15A3 3 0 1 0 12 9Z"
+    ),
+    Pause(
+        label = "Pause recording",
+        pathData = "M8 5H10.5V19H8Z M13.5 5H16V19H13.5Z",
+        solid = true
+    ),
+    Stop(
+        label = "Stop recording",
+        pathData = "M6.5 6.5H17.5V17.5H6.5Z",
+        solid = true
+    ),
 
     // 12 User-Defined Waypoint Marker Symbols
     MarkerGeneral(

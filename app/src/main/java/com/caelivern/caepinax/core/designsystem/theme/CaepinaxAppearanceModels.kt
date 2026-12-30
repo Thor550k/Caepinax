@@ -279,7 +279,8 @@ data class MapLayerVisibility(
     val showWaterAndNatural: Boolean = true,
     val showAdminBoundaries: Boolean = true,
     val showDirectNavigation: Boolean = true,
-    val showCoordinateGrid: Boolean = true
+    val showCoordinateGrid: Boolean = true,
+    val showRecordedTrails: Boolean = true
 )
 
 enum class CartographicPreset(

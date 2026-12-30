@@ -34,7 +34,8 @@ class MapLayerVisibilityPersistenceTest {
             showWaterAndNatural = true,
             showAdminBoundaries = false,
             showDirectNavigation = false,
-            showCoordinateGrid = false
+            showCoordinateGrid = false,
+            showRecordedTrails = false
         )
         store.setMapLayerVisibility(custom)
         store.setShowDemoBasemap(false)

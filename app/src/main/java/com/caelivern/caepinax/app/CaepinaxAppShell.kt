@@ -1,7 +1,12 @@
 package com.caelivern.caepinax.app
 
+import android.app.Activity
 import android.content.res.Configuration
 import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.DisposableEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
@@ -75,9 +80,16 @@ import com.caelivern.caepinax.core.designsystem.theme.SafeFontScope
 import com.caelivern.caepinax.core.designsystem.theme.TabAnimationChoice
 import com.caelivern.caepinax.core.navigation.DirectNavigationCalculator
 import com.caelivern.caepinax.core.map.EnabledRegionSource
+import com.caelivern.caepinax.core.map.MapOverlayMapper
 import com.caelivern.caepinax.core.map.OfflineMapStyleBuilder
+import com.caelivern.caepinax.core.location.AndroidMonotonicClock
+import com.caelivern.caepinax.core.location.MonotonicClock
 import com.caelivern.caepinax.core.offline.LocalOfflineRegionRepository
 import com.caelivern.caepinax.core.offline.OfflineRegionRepository
+import com.caelivern.caepinax.core.trails.data.RoomTrailRepository
+import com.caelivern.caepinax.core.trails.data.TrailRepository
+import com.caelivern.caepinax.core.trails.model.TrailDetail
+import com.caelivern.caepinax.feature.trails.TrailRecordingViewModel
 import com.caelivern.caepinax.core.waypoints.data.RoomWaypointRepository
 import com.caelivern.caepinax.core.waypoints.data.WaypointRepository
 import com.caelivern.caepinax.core.waypoints.data.local.CaepinaxDatabase
@@ -116,7 +128,9 @@ fun CaepinaxAppShell(
     modifier: Modifier = Modifier,
     onActiveTabChanged: (CaepinaxTab) -> Unit = {},
     waypointRepository: WaypointRepository? = null,
-    offlineRegionRepository: OfflineRegionRepository? = null
+    offlineRegionRepository: OfflineRegionRepository? = null,
+    trailRepository: TrailRepository? = null,
+    monotonicClock: MonotonicClock? = null
 ) {
     val context = LocalContext.current
     val resolvedWaypointRepository = remember(waypointRepository, context) {
@@ -124,6 +138,12 @@ fun CaepinaxAppShell(
     }
     val resolvedOfflineRepo = remember(offlineRegionRepository, context) {
         offlineRegionRepository ?: LocalOfflineRegionRepository(context.applicationContext.filesDir)
+    }
+    val resolvedTrailRepository = remember(trailRepository, context) {
+        trailRepository ?: RoomTrailRepository(CaepinaxDatabase.getInstance(context.applicationContext))
+    }
+    val resolvedMonotonicClock = remember(monotonicClock, context) {
+        monotonicClock ?: AndroidMonotonicClock(context.applicationContext)
     }
     val waypointsViewModel: WaypointsViewModel = viewModel(
         factory = WaypointsViewModel.Factory(resolvedWaypointRepository, preferencesStore)
@@ -134,6 +154,29 @@ fun CaepinaxAppShell(
     val mapViewportViewModel: MapViewportViewModel = viewModel(
         factory = MapViewportViewModel.Factory
     )
+    val trailRecordingViewModel: TrailRecordingViewModel = viewModel(
+        factory = TrailRecordingViewModel.Factory(resolvedTrailRepository, resolvedMonotonicClock)
+    )
+    val currentLocationState = LocalCaepinaxLocation.current
+    LaunchedEffect(currentLocationState) {
+        trailRecordingViewModel.onLocationStateChanged(currentLocationState)
+    }
+    LaunchedEffect(snapshot.accuracyThresholdMeters) {
+        trailRecordingViewModel.updateConfig(snapshot.accuracyThresholdMeters)
+    }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) {
+                val isConfigChange = (context as? Activity)?.isChangingConfigurations == true
+                if (!isConfigChange) {
+                    trailRecordingViewModel.onAppBackgrounded()
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     var selectedTabName by rememberSaveable { mutableStateOf(CaepinaxTab.MAP.name) }
     val selectedTab = runCatching { CaepinaxTab.valueOf(selectedTabName) }.getOrDefault(CaepinaxTab.MAP)
 
@@ -191,6 +234,7 @@ fun CaepinaxAppShell(
                 offlineRegionsViewModel = offlineRegionsViewModel,
                 waypointRepository = resolvedWaypointRepository,
                 mapViewportViewModel = mapViewportViewModel,
+                trailRecordingViewModel = trailRecordingViewModel,
                 onImportedFontActivated = onImportedFontActivated,
                 stateHolder = stateHolder,
                 bottomContentPaddingDp = if (isLandscape) 16 else if (selectedTab == CaepinaxTab.MAP) 0 else 8,
@@ -258,6 +302,7 @@ private fun CaepinaxTabContent(
     offlineRegionsViewModel: OfflineRegionsViewModel,
     waypointRepository: WaypointRepository,
     mapViewportViewModel: MapViewportViewModel,
+    trailRecordingViewModel: TrailRecordingViewModel,
     onImportedFontActivated: (String, FontFamily?) -> Unit,
     stateHolder: androidx.compose.runtime.saveable.SaveableStateHolder,
     bottomContentPaddingDp: Int,
@@ -305,10 +350,33 @@ private fun CaepinaxTabContent(
                 CaepinaxTab.MAP -> {
                     val wpState by waypointsViewModel.uiState.collectAsState()
                     val allRegions by offlineRegionsViewModel.regions.collectAsState()
+                    val trailUiState by trailRecordingViewModel.uiState.collectAsState()
                     val scope = rememberCoroutineScope()
                     val enabledRegionSources = remember(allRegions) {
                         allRegions.filter { it.enabled }.map { region ->
                             EnabledRegionSource(region, offlineRegionsViewModel.resolveRegionFile(region).absolutePath)
+                        }
+                    }
+                    val trailOverlays = remember(
+                        trailUiState.activeSession,
+                        trailUiState.activePoints,
+                        trailUiState.visibleTrailDetails
+                    ) {
+                        buildList {
+                            trailUiState.visibleTrailDetails.values.forEach { detail ->
+                                if (detail.session.id != trailUiState.activeSession?.id) {
+                                    add(MapOverlayMapper.toTrailOverlay(detail, isActiveRecording = false))
+                                }
+                            }
+                            val active = trailUiState.activeSession
+                            if (active != null && trailUiState.activePoints.isNotEmpty()) {
+                                add(
+                                    MapOverlayMapper.toTrailOverlay(
+                                        TrailDetail(active, trailUiState.activePoints),
+                                        isActiveRecording = true
+                                    )
+                                )
+                            }
                         }
                     }
                     val activeWp = wpState.activeWaypointId?.let { id ->
@@ -354,7 +422,21 @@ private fun CaepinaxTabContent(
                                 waypointRepository.save(wp)
                                 mapViewportViewModel.selectWaypoint(wp.id)
                             }
-                        }
+                        },
+                        trailUiState = trailUiState,
+                        trailOverlays = trailOverlays,
+                        onStartTrailRecording = { trailRecordingViewModel.startRecording(it) },
+                        onPauseTrailRecording = { trailRecordingViewModel.pauseRecording() },
+                        onResumeTrailRecording = { trailRecordingViewModel.resumeRecording() },
+                        onStopTrailRecording = { trailRecordingViewModel.stopRecording() },
+                        onResumeInterruptedTrail = { trailRecordingViewModel.resumeInterruptedSession(it) },
+                        onFinishInterruptedTrail = { trailRecordingViewModel.finishInterruptedSession(it) },
+                        onToggleTrailOnMap = { trailId ->
+                            trailRecordingViewModel.toggleTrailVisibleOnMap(trailId) { bounds ->
+                                mapViewportViewModel.focusOnBounds(bounds)
+                            }
+                        },
+                        onDeleteTrail = { trailRecordingViewModel.deleteTrail(it) }
                     )
                 }
 

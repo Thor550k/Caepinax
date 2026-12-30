@@ -203,7 +203,7 @@ fun PrivacySettingsScreen(
                     color = tokens.accentHeading
                 )
                 Text(
-                    text = "Caepinax requires no account, collects no analytics, and makes no network connections. Location is read from your device's own GNSS receiver only while the app is open, kept in memory only, and discarded when the app closes. No location history is recorded. Appearance, typography, and local preferences stay exclusively on your device.",
+                    text = "Caepinax requires no account, collects no analytics, and makes no network connections. Location is read from your device's own GNSS receiver only while the app is in the foreground and is never tracked in the background. Live telemetry remains in memory unless you explicitly start a local trail recording or save a waypoint — both stay exclusively in non-backed-up local storage and can be deleted at any time.",
                     fontSize = 14.sp,
                     lineHeight = 20.sp,
                     color = tokens.secondaryInk

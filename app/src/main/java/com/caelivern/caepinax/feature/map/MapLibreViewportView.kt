@@ -64,6 +64,10 @@ private const val ACCURACY_FILL_LAYER_ID = "caepinax_accuracy_fill_layer"
 private const val ACCURACY_LINE_LAYER_ID = "caepinax_accuracy_line_layer"
 private const val BEARING_SOURCE_ID = "caepinax_bearing_line_source"
 private const val BEARING_LAYER_ID = "caepinax_bearing_line_layer"
+private const val TRAILS_SAVED_SOURCE_ID = "caepinax_trails_saved_source"
+private const val TRAILS_SAVED_LAYER_ID = "caepinax_trails_saved_layer"
+private const val TRAIL_ACTIVE_SOURCE_ID = "caepinax_trail_active_source"
+private const val TRAIL_ACTIVE_LAYER_ID = "caepinax_trail_active_layer"
 private const val USER_LOC_SOURCE_ID = "caepinax_user_location_source"
 private const val USER_LOC_LAYER_ID = "caepinax_user_location_layer"
 private const val WAYPOINTS_SOURCE_ID = "caepinax_waypoints_source"
@@ -125,6 +129,7 @@ fun MapLibreViewportView(
     val lastWpFingerprint = remember { arrayOf("") }
     val lastLocFingerprint = remember { arrayOf("") }
     val lastBearingFingerprint = remember { arrayOf("") }
+    val lastTrailsFingerprint = remember { arrayOf("") }
 
     DisposableEffect(lifecycleOwner, mapView) {
         val observer = LifecycleEventObserver { _, event ->
@@ -260,6 +265,7 @@ fun MapLibreViewportView(
         lastWpFingerprint[0] = ""
         lastLocFingerprint[0] = ""
         lastBearingFingerprint[0] = ""
+        lastTrailsFingerprint[0] = ""
 
         val styleStart = SystemClock.elapsedRealtime()
         val built = OfflineMapStyleBuilder.buildStyle(
@@ -344,6 +350,8 @@ fun MapLibreViewportView(
         setVis(ACCURACY_FILL_LAYER_ID, layerVisibility.showUserLocationAndAccuracy)
         setVis(ACCURACY_LINE_LAYER_ID, layerVisibility.showUserLocationAndAccuracy)
         setVis(BEARING_LAYER_ID, layerVisibility.showDirectNavigation)
+        setVis(TRAILS_SAVED_LAYER_ID, layerVisibility.showRecordedTrails)
+        setVis(TRAIL_ACTIVE_LAYER_ID, layerVisibility.showRecordedTrails)
     }
 
     // Incrementally sync overlays when data fingerprints change.
@@ -357,7 +365,8 @@ fun MapLibreViewportView(
             density = density,
             lastWpFingerprint = lastWpFingerprint,
             lastLocFingerprint = lastLocFingerprint,
-            lastBearingFingerprint = lastBearingFingerprint
+            lastBearingFingerprint = lastBearingFingerprint,
+            lastTrailsFingerprint = lastTrailsFingerprint
         )
     }
 
@@ -427,6 +436,38 @@ private fun ensureOverlaySourcesAndLayers(
                 PropertyFactory.lineWidth(1.2f),
                 PropertyFactory.lineOpacity(0.55f),
                 PropertyFactory.visibility(propVis(vis.showUserLocationAndAccuracy))
+            )
+        )
+    }
+
+    if (style.getSource(TRAILS_SAVED_SOURCE_ID) == null) {
+        style.addSource(GeoJsonSource(TRAILS_SAVED_SOURCE_ID))
+    }
+    if (style.getLayer(TRAILS_SAVED_LAYER_ID) == null) {
+        style.addLayer(
+            LineLayer(TRAILS_SAVED_LAYER_ID, TRAILS_SAVED_SOURCE_ID).withProperties(
+                PropertyFactory.lineColor(if (isLight) Color.parseColor("#0077B6") else Color.parseColor("#22D3EE")),
+                PropertyFactory.lineWidth(3.2f),
+                PropertyFactory.lineOpacity(0.88f),
+                PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
+                PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
+                PropertyFactory.visibility(propVis(vis.showRecordedTrails))
+            )
+        )
+    }
+
+    if (style.getSource(TRAIL_ACTIVE_SOURCE_ID) == null) {
+        style.addSource(GeoJsonSource(TRAIL_ACTIVE_SOURCE_ID))
+    }
+    if (style.getLayer(TRAIL_ACTIVE_LAYER_ID) == null) {
+        style.addLayer(
+            LineLayer(TRAIL_ACTIVE_LAYER_ID, TRAIL_ACTIVE_SOURCE_ID).withProperties(
+                PropertyFactory.lineColor(if (isLight) Color.parseColor("#059669") else Color.parseColor("#34D399")),
+                PropertyFactory.lineWidth(4.2f),
+                PropertyFactory.lineOpacity(0.95f),
+                PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
+                PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
+                PropertyFactory.visibility(propVis(vis.showRecordedTrails))
             )
         )
     }
@@ -507,7 +548,8 @@ private fun syncOverlays(
     density: Float,
     lastWpFingerprint: Array<String>,
     lastLocFingerprint: Array<String>,
-    lastBearingFingerprint: Array<String>
+    lastBearingFingerprint: Array<String>,
+    lastTrailsFingerprint: Array<String>
 ) {
     val wpFingerprint = snapshot.markers.joinToString("|") {
         "${it.id}:${it.name}:${it.point.latitude}:${it.point.longitude}:${it.icon.storedName}:${it.color.storedName}:${it.isFavorite}:${it.isActiveDestination}:${it.isSelected}:$isLight"
@@ -580,6 +622,40 @@ private fun syncOverlays(
             style.getSourceAs<GeoJsonSource>(BEARING_SOURCE_ID)
                 ?.setGeoJson(FeatureCollection.fromFeature(Feature.fromGeometry(line)))
         }
+    }
+
+    // Serialize each contiguous trail segment as its own LineString Feature so gaps are never bridged.
+    val trailsFingerprint = snapshot.trails.joinToString("|") { trail ->
+        val segSummary = trail.segments.joinToString(";") { seg ->
+            val first = seg.firstOrNull()
+            val last = seg.lastOrNull()
+            "${seg.size}:${first?.latitude},${first?.longitude}->${last?.latitude},${last?.longitude}"
+        }
+        "${trail.trailId}:${trail.isActiveRecording}:${trail.isSelected}:$segSummary"
+    }
+    if (trailsFingerprint != lastTrailsFingerprint[0]) {
+        lastTrailsFingerprint[0] = trailsFingerprint
+        val savedFeatures = ArrayList<Feature>()
+        val activeFeatures = ArrayList<Feature>()
+        for (trail in snapshot.trails) {
+            for (seg in trail.segments) {
+                if (seg.size < 2) continue
+                val pts = seg.map { Point.fromLngLat(it.longitude, it.latitude) }
+                val feature = Feature.fromGeometry(LineString.fromLngLats(pts)).apply {
+                    addStringProperty("trailId", trail.trailId)
+                    addStringProperty("name", trail.name)
+                }
+                if (trail.isActiveRecording) {
+                    activeFeatures.add(feature)
+                } else {
+                    savedFeatures.add(feature)
+                }
+            }
+        }
+        style.getSourceAs<GeoJsonSource>(TRAILS_SAVED_SOURCE_ID)
+            ?.setGeoJson(FeatureCollection.fromFeatures(savedFeatures))
+        style.getSourceAs<GeoJsonSource>(TRAIL_ACTIVE_SOURCE_ID)
+            ?.setGeoJson(FeatureCollection.fromFeatures(activeFeatures))
     }
 }
 

@@ -4,6 +4,7 @@ import com.caelivern.caepinax.core.location.GeoPoint
 import com.caelivern.caepinax.core.location.LocationState
 import com.caelivern.caepinax.core.location.displaySampleOrNull
 import com.caelivern.caepinax.core.navigation.DirectNavigationState
+import com.caelivern.caepinax.core.trails.model.TrailDetail
 import com.caelivern.caepinax.core.waypoints.model.Waypoint
 import com.caelivern.caepinax.core.waypoints.model.WaypointColor
 import com.caelivern.caepinax.core.waypoints.model.WaypointIcon
@@ -38,15 +39,24 @@ data class MapDirectBearingOverlay(
     val hasArrived: Boolean
 )
 
+data class MapTrailPolylineOverlay(
+    val trailId: String,
+    val name: String,
+    val segments: List<List<GeoPoint>>,
+    val isActiveRecording: Boolean,
+    val isSelected: Boolean = false
+)
+
 data class MapOverlaySnapshot(
     val markers: List<MapWaypointMarker> = emptyList(),
     val userLocation: MapUserLocationOverlay? = null,
-    val directBearingLine: MapDirectBearingOverlay? = null
+    val directBearingLine: MapDirectBearingOverlay? = null,
+    val trails: List<MapTrailPolylineOverlay> = emptyList()
 )
 
 /**
- * Pure presentation mapper connecting Phase 4 waypoints, GNSS location state, and
- * [DirectNavigationState] to renderer-independent overlay descriptors.
+ * Pure presentation mapper connecting Phase 4 waypoints, GNSS location state,
+ * [DirectNavigationState], and Phase 6A local trails to renderer-independent overlay descriptors.
  * Reuses existing navigation state directly — zero duplicated geodesic math.
  */
 object MapOverlayMapper {
@@ -54,7 +64,8 @@ object MapOverlayMapper {
         waypoints: List<Waypoint>,
         locationState: LocationState,
         navigationState: DirectNavigationState,
-        selectedWaypointId: String?
+        selectedWaypointId: String?,
+        trails: List<MapTrailPolylineOverlay> = emptyList()
     ): MapOverlaySnapshot {
         val activeId = (navigationState as? DirectNavigationState.Active)?.waypoint?.id
         val markers = waypoints.map { wp ->
@@ -98,7 +109,26 @@ object MapOverlayMapper {
         return MapOverlaySnapshot(
             markers = markers,
             userLocation = userOverlay,
-            directBearingLine = bearingLine
+            directBearingLine = bearingLine,
+            trails = trails
         )
     }
+
+    /**
+     * Converts a [TrailDetail] into a polyline overlay keeping each contiguous segment
+     * strictly separate so pauses and GPS gaps are never bridged visually.
+     */
+    fun toTrailOverlay(
+        detail: TrailDetail,
+        isActiveRecording: Boolean,
+        isSelected: Boolean = false
+    ): MapTrailPolylineOverlay = MapTrailPolylineOverlay(
+        trailId = detail.session.id,
+        name = detail.session.name,
+        segments = detail.segments()
+            .map { seg -> seg.map { it.point } }
+            .filter { it.size >= 2 },
+        isActiveRecording = isActiveRecording,
+        isSelected = isSelected
+    )
 }

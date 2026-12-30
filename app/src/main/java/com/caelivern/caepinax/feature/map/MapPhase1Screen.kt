@@ -76,9 +76,14 @@ import com.caelivern.caepinax.core.map.EnabledRegionSource
 import com.caelivern.caepinax.core.map.MapOverlayMapper
 import com.caelivern.caepinax.core.map.MapReadinessState
 import com.caelivern.caepinax.core.map.MapStyleTheme
+import com.caelivern.caepinax.core.map.MapTrailPolylineOverlay
 import com.caelivern.caepinax.core.map.MapViewportContract
 import com.caelivern.caepinax.core.map.MapViewportController
 import com.caelivern.caepinax.core.map.OfflineMapStyleBuilder
+import com.caelivern.caepinax.core.trails.engine.TrailDistanceCalculator
+import com.caelivern.caepinax.core.trails.model.TrailSessionStatus
+import com.caelivern.caepinax.feature.trails.TrailRecordingUiState
+import com.caelivern.caepinax.feature.trails.TrailsPanelDialog
 import com.caelivern.caepinax.core.navigation.DirectNavigationCalculator
 import com.caelivern.caepinax.core.navigation.DirectNavigationState
 import com.caelivern.caepinax.core.navigation.NavigationLocationTrust
@@ -123,7 +128,17 @@ fun MapPhase1Screen(
     showDemoBasemap: Boolean = true,
     layerVisibility: MapLayerVisibility = MapLayerVisibility(),
     cartography: MapCartographyConfig = MapCartographyConfig(),
-    onCreateWaypointAtCoordinate: (String, GeoPoint) -> Unit = { _, _ -> }
+    onCreateWaypointAtCoordinate: (String, GeoPoint) -> Unit = { _, _ -> },
+    trailUiState: TrailRecordingUiState = TrailRecordingUiState(),
+    trailOverlays: List<MapTrailPolylineOverlay> = emptyList(),
+    onStartTrailRecording: (String) -> Unit = {},
+    onPauseTrailRecording: () -> Unit = {},
+    onResumeTrailRecording: () -> Unit = {},
+    onStopTrailRecording: () -> Unit = {},
+    onResumeInterruptedTrail: (String) -> Unit = {},
+    onFinishInterruptedTrail: (String) -> Unit = {},
+    onToggleTrailOnMap: (String) -> Unit = {},
+    onDeleteTrail: (String) -> Unit = {}
 ) {
     val tokens = LocalCaepinaxTheme.current
     val unitSystem = LocalCaepinaxUnits.current
@@ -153,13 +168,15 @@ fun MapPhase1Screen(
         waypoints,
         locationState,
         navigationState,
-        viewportState.durable.selectedWaypointId
+        viewportState.durable.selectedWaypointId,
+        trailOverlays
     ) {
         MapOverlayMapper.build(
             waypoints = waypoints,
             locationState = locationState,
             navigationState = navigationState,
-            selectedWaypointId = viewportState.durable.selectedWaypointId
+            selectedWaypointId = viewportState.durable.selectedWaypointId,
+            trails = trailOverlays
         )
     }
 
@@ -178,6 +195,7 @@ fun MapPhase1Screen(
 
     var showGpsDetail by rememberSaveable { mutableStateOf(false) }
     var showLayerManager by rememberSaveable { mutableStateOf(false) }
+    var showTrailsPanel by rememberSaveable { mutableStateOf(false) }
     var dropWaypointName by rememberSaveable { mutableStateOf("") }
     val locationTone = LocationPresentation.status(locationState, unitSystem).tone
     val locateTint = statusToneColor(locationTone, tokens)
@@ -199,6 +217,21 @@ fun MapPhase1Screen(
             units = unitSystem,
             format = coordFormat,
             onDismiss = { showGpsDetail = false }
+        )
+    }
+
+    if (showTrailsPanel) {
+        TrailsPanelDialog(
+            uiState = trailUiState,
+            onStartRecording = onStartTrailRecording,
+            onPauseRecording = onPauseTrailRecording,
+            onResumeRecording = onResumeTrailRecording,
+            onStopRecording = onStopTrailRecording,
+            onResumeInterrupted = onResumeInterruptedTrail,
+            onFinishInterrupted = onFinishInterruptedTrail,
+            onToggleTrailOnMap = onToggleTrailOnMap,
+            onDeleteTrail = onDeleteTrail,
+            onDismiss = { showTrailsPanel = false }
         )
     }
 
@@ -283,7 +316,23 @@ fun MapPhase1Screen(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
                     )
-                    Spacer(modifier = Modifier.width(10.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clickable(role = Role.Button) { showTrailsPanel = true }
+                            .testTag("map_trails_button")
+                            .semantics { contentDescription = "Open local trail recorder" },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CartoGlyph(
+                            symbol = CartoSymbol.Trail,
+                            tint = if (trailUiState.activeSession != null) tokens.telemetryLive else tokens.accentGraphic,
+                            size = 20.dp,
+                            describe = false
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(2.dp))
                     Box(
                         modifier = Modifier
                             .size(40.dp)
@@ -322,6 +371,86 @@ fun MapPhase1Screen(
                     onClick = onOpenCompass,
                     modifier = Modifier.testTag("map_heading_pill")
                 )
+            }
+
+            // Active Trail Recording HUD Banner
+            val activeTrail = trailUiState.activeSession
+            if (activeTrail != null) {
+                val isRec = activeTrail.status == TrailSessionStatus.RECORDING
+                val dur = TrailDistanceCalculator.formatDuration(trailUiState.elapsedActiveMs)
+                val dist = UnitFormatter.formatDistance(activeTrail.distanceMeters, unitSystem) ?: "0 m"
+                SafeFontScope {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .caepinaxMapHudSurface(shape = CaepinaxSurfaceDefaults.HudShape, active = true)
+                            .clickable(role = Role.Button) { showTrailsPanel = true }
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                            .testTag("map_trail_recording_banner"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        CartoGlyph(
+                            symbol = if (isRec) CartoSymbol.Record else CartoSymbol.Pause,
+                            tint = if (isRec) tokens.telemetryLive else tokens.telemetryWarning,
+                            size = 18.dp
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "${activeTrail.status.displayLabel} · ${activeTrail.name}",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = tokens.accentHeading,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "$dur · $dist · ${activeTrail.pointCount} pts",
+                                style = tabularTelemetryStyle(fontSizeSp = 11f),
+                                color = tokens.secondaryInk,
+                                maxLines = 1
+                            )
+                        }
+                        if (!immersiveMode) {
+                            CaepinaxOptionButton(
+                                text = if (isRec) "Pause" else "Resume",
+                                onClick = { if (isRec) onPauseTrailRecording() else onResumeTrailRecording() }
+                            )
+                        }
+                    }
+                }
+            } else if (!immersiveMode && trailUiState.interruptedSessions.isNotEmpty()) {
+                val firstInterrupted = trailUiState.interruptedSessions.first()
+                SafeFontScope {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .caepinaxMapHudSurface(shape = CaepinaxSurfaceDefaults.HudShape)
+                            .clickable(role = Role.Button) { showTrailsPanel = true }
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                            .testTag("trail_interrupted_banner"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        CartoGlyph(
+                            symbol = CartoSymbol.Warning,
+                            tint = tokens.telemetryWarning,
+                            size = 18.dp
+                        )
+                        Text(
+                            text = "Interrupted trail: ${firstInterrupted.name} (${firstInterrupted.pointCount} pts)",
+                            fontSize = 12.sp,
+                            color = tokens.primaryInk,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        CaepinaxOptionButton(
+                            text = "Review",
+                            onClick = { showTrailsPanel = true }
+                        )
+                    }
+                }
             }
 
             // Active Waypoint Banner
@@ -968,6 +1097,13 @@ private fun MapLayerManagerDialog(
                         checked = visibility.showCoordinateGrid,
                         onCheckedChange = { onUpdate(visibility.copy(showCoordinateGrid = it)) },
                         modifier = Modifier.testTag("map_layer_toggle_grid")
+                    )
+                    CaepinaxToggleCard(
+                        title = "Recorded Trails",
+                        description = "Local foreground trail polylines",
+                        checked = visibility.showRecordedTrails,
+                        onCheckedChange = { onUpdate(visibility.copy(showRecordedTrails = it)) },
+                        modifier = Modifier.testTag("map_layer_toggle_trails")
                     )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
