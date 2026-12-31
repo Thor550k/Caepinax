@@ -55,13 +55,23 @@ data class OfflineRegion(
     val enabled: Boolean = true,
     val priority: Int = 0,
     val importedAtEpochMs: Long,
-    val isBundledSample: Boolean = false
+    val isBundledSample: Boolean = false,
+    val verificationState: PackageVerificationState = PackageVerificationState.UNSIGNED_LEGACY,
+    val packageId: String? = null,
+    val packageVersion: Int? = null,
+    val signingKeyId: String? = null,
+    val manifestSha256Hex: String? = null,
+    val signatureBase64: String? = null,
+    val lastVerifiedAtEpochMs: Long? = null,
+    val verificationDetail: String? = null
 )
 
 enum class ImportStage(val label: String) {
     VALIDATING_SPACE("Checking storage…"),
     COPYING("Copying package…"),
+    VERIFYING_SIGNATURE("Verifying Ed25519 manifest signature…"),
     VERIFYING("Verifying PMTiles header & SHA-256…"),
+    REPLACING("Replacing region atomically…"),
     INSTALLING("Installing atomically…")
 }
 
@@ -73,6 +83,18 @@ data class RegionImportProgress(
 
 enum class MapPackageError(val userTitle: String) {
     MALFORMED_FILE("Malformed map package"),
+    MALFORMED_MANIFEST("Malformed package manifest"),
+    UNSUPPORTED_MANIFEST_VERSION("Unsupported manifest schema version"),
+    MISSING_SIGNATURE("Missing manifest signature"),
+    INVALID_SIGNATURE("Invalid Ed25519 signature"),
+    UNTRUSTED_SIGNING_KEY("Unknown or untrusted signing key"),
+    SIGNING_KEY_REVOKED("Signing key has been revoked"),
+    SIGNING_KEY_EXPIRED("Signing key has expired"),
+    PAYLOAD_CHECKSUM_MISMATCH("SHA-256 checksum mismatch"),
+    PAYLOAD_SIZE_MISMATCH("Package size mismatch"),
+    PATH_TRAVERSAL_REJECTED("Unsafe archive path rejected"),
+    ROLLBACK_REJECTED("Older package version rejected"),
+    METADATA_CONFLICT("Package metadata conflict"),
     UNSUPPORTED_FORMAT("Unsupported map format"),
     UNSUPPORTED_VERSION("Unsupported format version"),
     UNSUPPORTED_TILE_TYPE("Unsupported tile type"),

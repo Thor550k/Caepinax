@@ -10,7 +10,9 @@ import com.caelivern.caepinax.core.offline.OfflineRegion
 import com.caelivern.caepinax.core.offline.OfflineRegionRepository
 import com.caelivern.caepinax.core.offline.RegionImportProgress
 import com.caelivern.caepinax.core.offline.RegionImportResult
+import com.caelivern.caepinax.core.offline.RegionIntegrityCheckResult
 import com.caelivern.caepinax.core.offline.StorageSummary
+import com.caelivern.caepinax.core.offline.TrustedSigningKey
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -39,6 +41,42 @@ class OfflineRegionsViewModel(
     fun storageSummary(): StorageSummary = repository.storageSummary()
 
     fun resolveRegionFile(region: OfflineRegion): File = repository.resolveRegionFile(region)
+
+    fun trustedKeys(): List<TrustedSigningKey> = repository.trustedKeys()
+
+    fun verifyRegion(id: String) {
+        _errorMessage.value = null
+        _statusMessage.value = null
+        viewModelScope.launch {
+            when (val res = repository.verifyInstalledRegion(id)) {
+                is RegionIntegrityCheckResult.Verified -> {
+                    _statusMessage.value = "Integrity OK (${res.state.displayLabel}): ${res.detail}"
+                }
+                is RegionIntegrityCheckResult.Failed -> {
+                    _errorMessage.value = "${res.error.userTitle}: ${res.detail}"
+                }
+            }
+        }
+    }
+
+    fun importBundledSignedSample(context: Context) {
+        val appCtx = context.applicationContext
+        _errorMessage.value = null
+        _statusMessage.value = null
+        viewModelScope.launch {
+            val sizeHint = runCatching {
+                appCtx.assets.openFd(SIGNED_SAMPLE_ASSET_PATH).use { it.length }
+            }.getOrNull()
+            handleResult(
+                repository.importFromStream(
+                    suggestedName = "Sample Basin (Signed Test)",
+                    contentSizeHint = sizeHint,
+                    openStream = { appCtx.assets.open(SIGNED_SAMPLE_ASSET_PATH) },
+                    isBundledSample = true
+                )
+            )
+        }
+    }
 
     fun importFromSafUri(context: Context, uri: Uri) {
         val resolver = context.contentResolver
@@ -114,7 +152,7 @@ class OfflineRegionsViewModel(
     fun delete(id: String) {
         viewModelScope.launch {
             if (repository.delete(id)) {
-                _statusMessage.value = "Region deleted. Saved waypoints were preserved."
+                _statusMessage.value = "Region deleted. Waypoints, trails, and map settings were preserved."
             }
         }
     }
@@ -127,7 +165,7 @@ class OfflineRegionsViewModel(
     private fun handleResult(result: RegionImportResult) {
         when (result) {
             is RegionImportResult.Success -> {
-                _statusMessage.value = "Imported \"${result.region.displayName}\" (${result.region.vectorLayers.size} layers)."
+                _statusMessage.value = "Imported \"${result.region.displayName}\" (${result.region.verificationState.displayLabel}, ${result.region.vectorLayers.size} layers)."
             }
             is RegionImportResult.Cancelled -> {
                 _statusMessage.value = "Import cancelled. Existing regions were preserved."
@@ -149,5 +187,6 @@ class OfflineRegionsViewModel(
 
     companion object {
         const val SAMPLE_ASSET_PATH = "map/sample_offline_region.pmtiles"
+        const val SIGNED_SAMPLE_ASSET_PATH = "map/sample_signed_region.caepack"
     }
 }

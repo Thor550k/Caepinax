@@ -40,6 +40,7 @@ import com.caelivern.caepinax.core.designsystem.components.CaepinaxEmptyStateCar
 import com.caelivern.caepinax.core.designsystem.components.CaepinaxOptionButton
 import com.caelivern.caepinax.core.designsystem.components.CaepinaxPanel
 import com.caelivern.caepinax.core.designsystem.components.CaepinaxScreenHeader
+import com.caelivern.caepinax.core.designsystem.components.CaepinaxStatusPill
 import com.caelivern.caepinax.core.designsystem.components.CaepinaxTextField
 import com.caelivern.caepinax.core.designsystem.components.CaepinaxToggleCard
 import com.caelivern.caepinax.core.designsystem.icons.CartoSymbol
@@ -51,6 +52,8 @@ import com.caelivern.caepinax.core.designsystem.theme.SafeFontScope
 import com.caelivern.caepinax.core.designsystem.typography.tabularTelemetryStyle
 import com.caelivern.caepinax.core.offline.CoverageStatus
 import com.caelivern.caepinax.core.offline.OfflineRegion
+import com.caelivern.caepinax.core.offline.PackageVerificationState
+import com.caelivern.caepinax.core.offline.SigningKeyStatus
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -77,6 +80,82 @@ fun OfflinePhase1Screen(
     var renameTargetId by rememberSaveable { mutableStateOf<String?>(null) }
     var renameDraft by rememberSaveable { mutableStateOf("") }
     var deleteTargetId by rememberSaveable { mutableStateOf<String?>(null) }
+    var showTrustedKeys by rememberSaveable { mutableStateOf(false) }
+
+    if (showTrustedKeys && viewModel != null) {
+        val keys = viewModel.trustedKeys()
+        Dialog(onDismissRequest = { showTrustedKeys = false }) {
+            SafeFontScope {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .caepinaxMapHudSurface()
+                        .padding(16.dp)
+                        .testTag("offline_trusted_keys_dialog"),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "Trusted Signing Keys",
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = tokens.accentHeading
+                    )
+                    Text(
+                        text = "Local Ed25519 public keys used to verify signed .caepack manifests. Production release keys are not configured in Phase 6B.",
+                        fontSize = 12.sp,
+                        lineHeight = 16.sp,
+                        color = tokens.secondaryInk
+                    )
+                    keys.forEach { key ->
+                        CaepinaxPanel(active = key.status == SigningKeyStatus.ACTIVE) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = key.keyId,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = tokens.primaryInk,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                CaepinaxStatusPill(
+                                    label = key.status.displayLabel,
+                                    dotColor = when (key.status) {
+                                        SigningKeyStatus.ACTIVE -> tokens.telemetryLive
+                                        SigningKeyStatus.ROTATING_GRACE -> tokens.telemetryWarning
+                                        SigningKeyStatus.REVOKED -> tokens.telemetryError
+                                    }
+                                )
+                            }
+                            Text(
+                                text = key.scope.displayLabel,
+                                fontSize = 11.sp,
+                                color = tokens.accentText
+                            )
+                            Text(
+                                text = "FP: ${key.fingerprintSha256Hex.take(20)}…",
+                                style = tabularTelemetryStyle(fontSizeSp = 10f),
+                                color = tokens.secondaryInk
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        CaepinaxOptionButton(
+                            text = "Close",
+                            selected = true,
+                            onClick = { showTrustedKeys = false },
+                            modifier = Modifier.testTag("offline_trusted_keys_close")
+                        )
+                    }
+                }
+            }
+        }
+    }
 
     val safLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -150,7 +229,7 @@ fun OfflinePhase1Screen(
                         color = tokens.primaryInk
                     )
                     Text(
-                        text = "\"${deleteTarget.displayName}\" will be removed from local storage. Personal waypoints will NOT be modified or deleted.",
+                        text = "\"${deleteTarget.displayName}\" will be removed from local storage. Personal waypoints, recorded trails, and map settings will NOT be modified or deleted.",
                         fontSize = 13.sp,
                         lineHeight = 18.sp,
                         color = tokens.secondaryInk
@@ -264,17 +343,29 @@ fun OfflinePhase1Screen(
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         CaepinaxOptionButton(
-                            text = "Import PMTiles (SAF)",
+                            text = "Import Pack (SAF)",
                             selected = true,
                             enabled = viewModel != null && importProgress == null,
                             onClick = { safLauncher.launch(arrayOf("*/*")) },
                             modifier = Modifier.testTag("offline_import_saf_button")
                         )
                         CaepinaxOptionButton(
+                            text = "Load Signed Sample",
+                            enabled = viewModel != null && importProgress == null,
+                            onClick = { viewModel?.importBundledSignedSample(context) },
+                            modifier = Modifier.testTag("offline_import_signed_sample_button")
+                        )
+                        CaepinaxOptionButton(
                             text = "Load Sample Region",
                             enabled = viewModel != null && importProgress == null,
                             onClick = { viewModel?.importBundledSample(context) },
                             modifier = Modifier.testTag("offline_import_sample_button")
+                        )
+                        CaepinaxOptionButton(
+                            text = "Trusted Keys",
+                            enabled = viewModel != null,
+                            onClick = { showTrustedKeys = true },
+                            modifier = Modifier.testTag("offline_trusted_keys_button")
                         )
                     }
                 }
@@ -377,12 +468,45 @@ fun OfflinePhase1Screen(
                                         append(" · ")
                                         append(formatBytes(region.fileSizeBytes))
                                         append(" · Z${region.minZoom}–${region.maxZoom}")
+                                        if (region.packageVersion != null) append(" · v${region.packageVersion}")
                                         if (region.isBundledSample) append(" · SAMPLE")
                                     },
                                     style = tabularTelemetryStyle(fontSizeSp = 11f),
                                     color = tokens.secondaryInk
                                 )
                             }
+                        }
+
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            val trustColor = when (region.verificationState) {
+                                PackageVerificationState.VERIFIED_SIGNED -> tokens.telemetryLive
+                                PackageVerificationState.UNSIGNED_LEGACY -> tokens.telemetryWarning
+                                PackageVerificationState.VERIFICATION_FAILED -> tokens.telemetryError
+                            }
+                            CaepinaxStatusPill(
+                                label = region.verificationState.displayLabel,
+                                dotColor = trustColor,
+                                modifier = Modifier.testTag("offline_region_trust_${region.id}")
+                            )
+                            if (region.signingKeyId != null) {
+                                Text(
+                                    text = "Key: ${region.signingKeyId}",
+                                    style = tabularTelemetryStyle(fontSizeSp = 10f),
+                                    color = tokens.secondaryInk
+                                )
+                            }
+                        }
+                        if (region.verificationState == PackageVerificationState.VERIFICATION_FAILED &&
+                            !region.verificationDetail.isNullOrBlank()
+                        ) {
+                            Text(
+                                text = region.verificationDetail,
+                                fontSize = 11.sp,
+                                color = tokens.telemetryError
+                            )
                         }
 
                         Text(
@@ -428,6 +552,11 @@ fun OfflinePhase1Screen(
                                 text = "View on Map",
                                 onClick = { onViewRegionOnMap(region) },
                                 modifier = Modifier.testTag("offline_region_focus_${region.id}")
+                            )
+                            CaepinaxOptionButton(
+                                text = "Verify",
+                                onClick = { viewModel?.verifyRegion(region.id) },
+                                modifier = Modifier.testTag("offline_region_verify_${region.id}")
                             )
                             CaepinaxOptionButton(
                                 text = "Rename",

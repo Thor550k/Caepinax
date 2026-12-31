@@ -25,4 +25,6 @@ interface OfflineRegionRepository {
     suspend fun delete(id: String): Boolean
     fun resolveRegionFile(region: OfflineRegion): File
     suspend fun cleanupStaleStaging()
+    fun trustedKeys(): List<TrustedSigningKey>
+    suspend fun verifyInstalledRegion(id: String): RegionIntegrityCheckResult
 }

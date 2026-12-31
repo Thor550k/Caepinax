@@ -156,7 +156,7 @@ fun OfflineStorageSettingsScreen(
                     color = tokens.accentHeading
                 )
                 Text(
-                    text = "Downloaded map regions, staging directories, tile caches, and imported font files live in no-backup storage and are excluded via Android backup and data extraction rules.",
+                    text = "Downloaded map regions, staging directories, tile caches, and imported font files live in no-backup storage and are excluded via Android backup and data extraction rules. Signed .caepack imports are verified locally using Ed25519 manifest signatures and streaming SHA-256 digests with zero network permissions; legacy unsigned .pmtiles remain explicitly labeled.",
                     fontSize = 14.sp,
                     lineHeight = 20.sp,
                     color = tokens.secondaryInk

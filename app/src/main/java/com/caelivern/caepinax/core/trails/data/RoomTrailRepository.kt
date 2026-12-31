@@ -60,8 +60,10 @@ class RoomTrailRepository(
         updatedSession: TrailSession
     ): TrackPoint = withContext(ioDispatcher) {
         database.withTransaction {
-            val rowId = dao.insertPoint(point.toEntity())
+            // Upsert parent session first so a concurrent startRecording()+first-fix race
+            // can never violate the trail_points.trail_id FOREIGN KEY constraint.
             dao.upsertSession(updatedSession.toEntity())
+            val rowId = dao.insertPoint(point.toEntity())
             point.copy(id = rowId)
         }
     }
